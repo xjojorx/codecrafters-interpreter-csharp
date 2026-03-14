@@ -45,6 +45,7 @@ public static class Commands
         (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
         if (!ok)
         {
+            Environment.Exit(65);
         }
 
         Console.WriteLine(Parser.SerializeExpr(exp));
