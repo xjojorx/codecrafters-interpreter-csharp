@@ -40,6 +40,9 @@ public static class Interpreter
             case Stmt.If ifStmt:
                 (_, ok) = ExecuteIf(ifStmt, environment);
                 break;
+            case Stmt.While whileStmt:
+                (_, ok) = ExecuteWhile(whileStmt, environment);
+                break;
             case Stmt.Expression expr:
                 (_, ok) = Evaluate(expr.expression, environment);
                 break;
@@ -88,6 +91,19 @@ public static class Interpreter
         }
 
         return (LoxValue.Nil, ok);
+    }
+    
+    public static (LoxValue, bool) ExecuteWhile(Stmt.While whileStmt, LoxEnvironment environment)
+    {
+        var (cond, ok) = Evaluate(whileStmt.condition, environment);
+        if (!ok) return (LoxValue.Nil, false);
+        while (cond.AsBool())
+        {
+            ok = Execute(whileStmt.body, environment);
+            if (!ok) return (LoxValue.Nil, false);
+        }
+
+        return (LoxValue.Nil, true);
     }
     
     public static (LoxValue, bool) Evaluate(Expr expression, LoxEnvironment environment) => expression switch

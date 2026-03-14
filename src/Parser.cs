@@ -40,6 +40,8 @@ public static class Parser
                 return ParseBlock(tokens, idx + 1);
             case TokenType.If:
                 return ParseIf(tokens, idx + 1);
+            case TokenType.While:
+                return ParseWhile(tokens, idx + 1);
             default:
                 (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
                 return (stmt, nextIdx, ok);
@@ -118,7 +120,7 @@ public static class Parser
     {
         if (tokens[idx].Type != TokenType.LeftParen)
         {
-            LogError(tokens[idx].Line, "Expect '(' after if.");
+            LogError(tokens[idx].Line, "Expect '(' after 'if'.");
             return (new Stmt.Expression(Literal.Nil), -1, false);
         }
 
@@ -142,6 +144,28 @@ public static class Parser
         }
 
         return (new Stmt.If(cond, thenBranch, elseBranch), next, true);
+    }
+    private static (Stmt, int, bool) ParseWhile(ReadOnlySpan<Token> tokens, int idx)
+    {
+        if (tokens[idx].Type != TokenType.LeftParen)
+        {
+            LogError(tokens[idx].Line, "Expect '(' after 'while'.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        var (cond, next, ok) = ParseExpression(tokens, idx + 1);
+        if(!ok) return (new Stmt.Expression(cond), next, false);
+        
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            LogError(tokens[next].Line, "Expect ')' after while condition.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        (var body, next, ok) = ParseStatement(tokens, next+1);
+        if(!ok) return (body, next, false);
+
+        return (new Stmt.While(cond, body), next, true);
     }
     
     private static (Stmt, int, bool) ParseExpressionStatement(ReadOnlySpan<Token> tokens, int idx)
@@ -400,4 +424,6 @@ public abstract record Stmt
     public record Block(List<Stmt> statements) : Stmt;
 
     public record If(Expr condition, Stmt then, Stmt? elseBranch) : Stmt;
+
+    public record While(Expr condition, Stmt body) : Stmt;
 }
