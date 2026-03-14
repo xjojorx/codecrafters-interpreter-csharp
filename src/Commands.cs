@@ -112,7 +112,7 @@ public static class Interpreter
             bool ok = Execute(stmt);
             if (!ok)
             {
-                return 1;
+                return 70;
             }
         }
 
