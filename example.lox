@@ -1,8 +1,1 @@
-﻿if (false or "ok") print "quz";
-if (nil or "ok") print "quz";
-
-if (false or false) print "baz";
-if (true or "baz") print "baz";
-
-if (82 or "hello") print "hello";
-if ("hello" or "hello") print "hello";
+﻿for (var foo = 0; foo < 3;) print foo = foo + 1;

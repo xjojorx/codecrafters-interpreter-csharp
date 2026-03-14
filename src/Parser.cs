@@ -42,6 +42,8 @@ public static class Parser
                 return ParseIf(tokens, idx + 1);
             case TokenType.While:
                 return ParseWhile(tokens, idx + 1);
+            case TokenType.For:
+                return ParseFor(tokens, idx + 1);
             default:
                 (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
                 return (stmt, nextIdx, ok);
@@ -166,6 +168,94 @@ public static class Parser
         if(!ok) return (body, next, false);
 
         return (new Stmt.While(cond, body), next, true);
+    }
+    
+    private static (Stmt, int, bool) ParseFor(ReadOnlySpan<Token> tokens, int idx)
+    {
+        if (tokens[idx].Type != TokenType.LeftParen)
+        {
+            LogError(tokens[idx].Line, "Expect '(' after 'for'.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        Stmt? initializer = null;
+        int next = idx + 1;
+        bool ok = true;
+        switch (tokens[next].Type)
+        {
+            case TokenType.Semicolon:
+                initializer = null;
+                next++;
+                break;
+            case TokenType.Var:
+                (initializer, next, ok) = ParseVar(tokens, next);
+                if(!ok) return (initializer, next, false);
+                break;
+            default:
+                (initializer, next, ok) = ParseExpressionStatement(tokens, next);
+                if(!ok) return (initializer, next, false);
+                break;
+        }
+        
+        //condition
+        Expr cond;
+        switch (tokens[next].Type)
+        {
+            case TokenType.Semicolon:
+                cond = new Literal(true);
+                next++;
+                break;
+            default:
+                (cond, next, ok) = ParseExpression(tokens, next);
+                if(!ok) return (new Stmt.Expression(Literal.Nil), -1, false);
+                break;
+        }
+        
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            LogError(tokens[next].Line, "Expect ';' after loop condition.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        next++;
+        
+        Expr? increment;
+        switch (tokens[next].Type)
+        {
+            case TokenType.RightParen:
+                increment = null;
+                break;
+            default:
+                (increment, next, ok) = ParseExpression(tokens, next);
+                if(!ok) return (new Stmt.Expression(Literal.Nil), -1, false);
+                break;
+        }
+        
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            LogError(tokens[next].Line, "Expect ')' after for clauses.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        (var body, next, ok) = ParseStatement(tokens, next + 1);
+        if(!ok) return (new Stmt.Expression(Literal.Nil), -1, false);
+
+        var loopBody = body;
+        if (increment is not null)
+        {
+            loopBody = new Stmt.Block([body, new Stmt.Expression(increment)]);
+        }
+        var loop = new Stmt.While(cond, loopBody);
+
+        Stmt block = loop;
+
+        if (initializer is not null)
+        {
+            block = new Stmt.Block([initializer, loop]);
+        }
+        
+
+        return (block, next, true);
     }
     
     private static (Stmt, int, bool) ParseExpressionStatement(ReadOnlySpan<Token> tokens, int idx)
