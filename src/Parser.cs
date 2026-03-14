@@ -34,6 +34,8 @@ public static class Parser
                 return (stmt, nextIdx, ok);
             case TokenType.Var:
                 return ParseVar(tokens, idx);
+            case TokenType.LeftBrace:
+                return ParseBlock(tokens, idx + 1);
             default:
                 (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
                 return (stmt, nextIdx, ok);
@@ -85,6 +87,27 @@ public static class Parser
 
         return (new Stmt.Var(name, initializer), next + 1, true);
 
+    }
+
+    private static (Stmt.Block, int, bool) ParseBlock(ReadOnlySpan<Token> tokens, int idx)
+    {
+        List<Stmt> statements = new List<Stmt>(capacity: 64);
+        int next = idx;
+        bool ok = true;
+        while (next < tokens.Length && tokens[next].Type != TokenType.RightBrace)
+        {
+            (var stmt, next, ok) = ParseStatement(tokens, next);
+            if(!ok) return (new Stmt.Block(statements), -1, false);
+            
+            statements.Add(stmt);
+        }
+
+        if (next == tokens.Length || tokens[next].Type != TokenType.RightBrace)
+        {
+            LogError(tokens[Math.Min(next, tokens.Length-1)].Line, "Expect '}' after block.");
+            return (new Stmt.Block(statements), -1, false);
+        }
+        return (new Stmt.Block(statements), next+1, true);
     }
     
     private static (Stmt, int, bool) ParseExpressionStatement(ReadOnlySpan<Token> tokens, int idx)
@@ -306,4 +329,6 @@ public abstract record Stmt
     public record Print(Expr expression) : Stmt;
 
     public record Var(String name, Expr? initializer): Stmt;
+
+    public record Block(List<Stmt> statements) : Stmt;
 }

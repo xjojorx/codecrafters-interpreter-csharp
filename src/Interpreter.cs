@@ -32,7 +32,10 @@ public static class Interpreter
                 if(ok) Console.WriteLine(ret);
                 break;
             case Stmt.Var varStmt:
-                (_, ok) = EvaluateVar(varStmt, environment);
+                (_, ok) = ExecuteVar(varStmt, environment);
+                break;
+            case Stmt.Block blockStmt:
+                (_, ok) = ExecuteBlock(blockStmt, environment);
                 break;
             case Stmt.Expression expr:
                 (_, ok) = Evaluate(expr.expression, environment);
@@ -42,7 +45,7 @@ public static class Interpreter
         return ok;
     }
 
-    public static (LoxValue, bool) EvaluateVar(Stmt.Var varStmt, LoxEnvironment environment)
+    public static (LoxValue, bool) ExecuteVar(Stmt.Var varStmt, LoxEnvironment environment)
     {
         var value = LoxValue.Nil;
         if (varStmt.initializer is not null)
@@ -52,6 +55,19 @@ public static class Interpreter
         }
         environment.Define(varStmt.name, value);
         return (value, true);
+    }
+    
+    public static (LoxValue, bool) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment)
+    {
+        var localEnv = new LoxEnvironment(environment);
+        LoxValue ret = LoxValue.Nil;
+        bool ok = true;
+        foreach (var stmt in blockSmt.statements)
+        {
+            ok = Execute(stmt, localEnv);
+        }
+
+        return (ret, ok);
     }
     
     public static (LoxValue, bool) Evaluate(Expr expression, LoxEnvironment environment) => expression switch
@@ -79,7 +95,7 @@ public static class Interpreter
         var (val, ok) = Evaluate(expr.value, environment);
         if (!ok) return (LoxValue.Nil, false);
         
-        ok = environment.Assign(expr.name.Lexeme, val);
+        ok = environment.Assign(expr.name, val);
         return (val, ok);
     }
     
@@ -315,10 +331,16 @@ public enum LoxType : byte
 public class LoxEnvironment
 {
     private Dictionary<string, LoxValue> _memory;
+    private LoxEnvironment? _parent = null;
 
     public LoxEnvironment()
     {
         _memory = new();
+    }
+    public LoxEnvironment(LoxEnvironment parent)
+    {
+        _memory = new();
+        _parent = parent;
     }
 
     public void Define(string name, LoxValue value)
@@ -337,13 +359,40 @@ public class LoxEnvironment
     }
     public bool TryGet(string name, out LoxValue value)
     {
-        return _memory.TryGetValue(name, out value!);
+        if (_memory.TryGetValue(name, out value!))
+        {
+            return true;
+        }
+
+        if (_parent is not null)
+        {
+            return _parent.TryGet(name, out value);
+        }
+
+        return false;
     }
 
+    public bool Assign(Token token, LoxValue value)
+    {
+        if (token.Type != TokenType.Identifier)
+        {
+            return false;
+        }
+        return Assign(token.Lexeme, value);
+    }
     public bool Assign(string name, LoxValue value)
     {
-        if (!_memory.ContainsKey(name)) return false;
-        _memory[name] = value;
-        return true;
+        if (_memory.ContainsKey(name))
+        {
+            _memory[name] = value;
+            return true;
+        }
+
+        if (_parent is not null)
+        {
+            return _parent.Assign(name, value);
+        }
+
+        return false;
     }
 }
