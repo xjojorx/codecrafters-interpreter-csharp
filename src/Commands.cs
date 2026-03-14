@@ -14,14 +14,14 @@ public static class Commands
         }
 
         var (tokens, ok) = Scanner.Scan(fileContents);
-        if (!ok)
-        {
-            Environment.Exit(65);
-        }
 
         foreach (var token in tokens)
         {
             Console.WriteLine(token.ToString());
+        }
+        if (!ok)
+        {
+            Environment.Exit(65);
         }
     }
 
