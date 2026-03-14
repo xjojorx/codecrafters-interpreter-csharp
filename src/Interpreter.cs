@@ -94,6 +94,7 @@ public static class Interpreter
     {
         Variable varExp => EvaluateVariableAccess(varExp, environment),
         Assign assignExp => EvaluateAssign(assignExp, environment),
+        Logical logical => EvaluateLogical(logical, environment)
         Literal lit => (LoxValue.FromValue(lit.value), true),
         Grouping { expr: var expr } => Evaluate(expr, environment),
         Unary un => EvaluateUnary(un.Operator, un.right, environment),
@@ -117,6 +118,28 @@ public static class Interpreter
         
         ok = environment.Assign(expr.name, val);
         return (val, ok);
+    }
+
+    private static (LoxValue, bool) EvaluateLogical(Logical logical, LoxEnvironment environment)
+    {
+        var (left, ok) = Evaluate(logical.left, environment);
+        if (!ok) return (LoxValue.Nil, false);
+
+        if (left.AsBool())
+        {
+            if (logical.Operator.Type == TokenType.Or)
+            {
+                return (left, true);
+            }
+        }
+        else
+        {
+            if (logical.Operator.Type == TokenType.And)
+            {
+                return (left, true);
+            }
+        }
+        return Evaluate(logical.right, environment);
     }
     
     private static (LoxValue, bool) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment)

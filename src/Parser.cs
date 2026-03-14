@@ -1,4 +1,5 @@
 ﻿using System.Net.Security;
+using System.Security.AccessControl;
 using System.Text;
 
 namespace codecrafters.interpreter;
@@ -164,7 +165,7 @@ public static class Parser
 
     public static (Expr, int, bool) ParseAssignment(ReadOnlySpan<Token> tokens, int idx)
     {
-        var (expr, next, ok) = ParseEquality(tokens, idx);
+        var (expr, next, ok) = ParseOr(tokens, idx);
         if (!ok) return (Literal.Nil, -1, false);
 
         if (tokens[next].Type == TokenType.Equal)
@@ -179,6 +180,38 @@ public static class Parser
             }
             
             LogError(eq.Line, "Invalid assignment target");
+        }
+
+        return (expr, next, true);
+    }
+
+    private static (Expr, int, bool) ParseOr(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParseAnd(tokens, idx);
+        if (!ok) return (Literal.Nil, -1, false);
+
+        while (tokens[next].Type == TokenType.Or)
+        {
+            var op = tokens[next];
+            (var right, next, ok) = ParseAnd(tokens, idx + 1);
+            if (!ok) return (Literal.Nil, -1, false);
+            expr = new Logical(expr, op, right);
+        }
+
+        return (expr, next, true);
+    }
+    
+    private static (Expr, int, bool) ParseAnd(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParseEquality(tokens, idx);
+        if (!ok) return (Literal.Nil, -1, false);
+
+        while (tokens[next].Type == TokenType.And)
+        {
+            var op = tokens[next];
+            (var right, next, ok) = ParseEquality(tokens, idx + 1);
+            if (!ok) return (Literal.Nil, -1, false);
+            expr = new Logical(expr, op, right);
         }
 
         return (expr, next, true);
@@ -346,6 +379,7 @@ public static class Parser
 
 public abstract record Expr; 
 public record Binary(Expr left, Token Operator, Expr right) : Expr;
+public record Logical(Expr left, Token Operator, Expr right) : Expr;
 public record Grouping(Expr expr): Expr;
 public record Literal(object? value): Expr
 {
