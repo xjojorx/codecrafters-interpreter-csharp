@@ -115,6 +115,11 @@ public static class Scanner
                         {
                             i++;
                         }
+
+                        if (i < source.Length)
+                        {
+                            line++ ;
+                        }
                     }
                     else
                     {
