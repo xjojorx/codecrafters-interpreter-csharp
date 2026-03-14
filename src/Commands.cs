@@ -197,6 +197,7 @@ public static class Parser
         Grouping grp => Parenthesize("group", grp.expr),
         Literal {value: true} => "true",
         Literal {value: false} => "false",
+        Literal {value: double num} => $"{num:0.0#####}",
         Literal lit => lit.value?.ToString() ?? "nil",
         Unary un => Parenthesize(un.Operator.Lexeme, un.right),
         _ => throw new Exception()
