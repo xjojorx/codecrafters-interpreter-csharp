@@ -18,11 +18,13 @@ public class Commands
             return;
         }
 
-        var tokens = Scanner.Scan(fileContents);
-        
-        foreach (var token in tokens)
+        var (tokens, ok) = Scanner.Scan(fileContents);
+        if (ok)
         {
-            Console.WriteLine(token.ToString());
+            foreach (var token in tokens)
+            {
+                Console.WriteLine(token.ToString());
+            }
         }
     }
 
@@ -30,7 +32,7 @@ public class Commands
 
 public static class Scanner
 {
-    public static List<Token> Scan(string source)
+    public static (List<Token>, bool) Scan(string source)
     {
         var tokens = new List<Token>(capacity: 1024);
 
@@ -141,7 +143,7 @@ public static class Scanner
                     }
                     else
                     {
-                        throw new Exception($"Unterminated string at line: {line}");
+                        LogError(line, $"Unterminated string.");
                     }
                 } break;
                 case var _ when char.IsDigit(curr):
@@ -188,12 +190,20 @@ public static class Scanner
 
                 } break;
                 default:
-                    throw new Exception($"Unexpected character '{curr}' at line: {line}");
+                {
+                    LogError(line, $"Unexpected character: {curr}");
+                    return (tokens, false);
+                }
             }
             i++;
         }
         tokens.Add(new(TokenType.Eof, "", line));
-        return tokens;
+        return (tokens, true);
+    }
+
+    private static void LogError(int line, string msg)
+    {
+        Console.Error.WriteLine($"[line {line}] Error: {msg}");
     }
     
 }
