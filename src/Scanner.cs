@@ -69,7 +69,7 @@ public static class Scanner
                 {
                     if (i < source.Length-1 && source[i + 1] == '=')
                     {
-                        tokens.Add(new(TokenType.GreaterEqual, "=", line));
+                        tokens.Add(new(TokenType.GreaterEqual, ">=", line));
                         i++;
                     }
                     else
