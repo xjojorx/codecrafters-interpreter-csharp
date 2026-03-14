@@ -94,7 +94,7 @@ public static class Interpreter
     {
         Variable varExp => EvaluateVariableAccess(varExp, environment),
         Assign assignExp => EvaluateAssign(assignExp, environment),
-        Logical logical => EvaluateLogical(logical, environment)
+        Logical logical => EvaluateLogical(logical, environment),
         Literal lit => (LoxValue.FromValue(lit.value), true),
         Grouping { expr: var expr } => Evaluate(expr, environment),
         Unary un => EvaluateUnary(un.Operator, un.right, environment),
