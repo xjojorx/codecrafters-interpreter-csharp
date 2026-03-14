@@ -1,32 +1,40 @@
 using System;
 using System.IO;
+using System.Xml;
 
-if (args.Length < 2)
+namespace codecrafters.interpreter;
+
+internal class Program
 {
-    Console.Error.WriteLine("Usage: ./your_program.sh tokenize <filename>");
-    Environment.Exit(1);
+    private static void Main(string[] args)
+    {
+        if (args.Length < 2)
+        {
+        }
+
+
+        switch(args) {
+            case ["tokenize", var filename, ..]:
+            {
+                Commands.TokenizeFile(filename);
+            } break;
+            case ["tokenize"]:
+            {
+                Console.Error.WriteLine("Usage: ./your_program.sh tokenize <filename>");
+                Environment.Exit(1);
+            } break;
+            case [var command]:
+            {
+                Console.Error.WriteLine($"Unknown command: {command}");
+                Environment.Exit(1);
+            } break;
+            default:
+                Console.Error.WriteLine("Usage: ./your_program.sh <subcommand>");
+                Environment.Exit(1);
+                break;
+                
+        }
+
+
+    }
 }
-
-string command = args[0];
-string filename = args[1];
-
-if (command != "tokenize")
-{
-    Console.Error.WriteLine($"Unknown command: {command}");
-    Environment.Exit(1);
-}
-
-string fileContents = File.ReadAllText(filename);
-
-// You can use print statements as follows for debugging, they'll be visible when running tests.
-Console.Error.WriteLine("Logs from your program will appear here!");
-
-// TODO: Uncomment the code below to pass the first stage
-// if (!string.IsNullOrEmpty(fileContents))
-// {
-//     throw new NotImplementedException("Scanner not implemented");
-// }
-// else
-// {
-//     Console.WriteLine("EOF  null"); // Placeholder, replace this line when implementing the scanner
-// }
