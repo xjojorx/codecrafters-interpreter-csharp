@@ -64,7 +64,7 @@ public static class Parser
         if (identToken.Type != TokenType.Identifier)
         {
             LogError(identToken.Line, "Expect variable name.");
-            return (new Stmt.Expression(new Literal(null)), -1, false);
+            return (new Stmt.Expression(Literal.Nil), -1, false);
         }
         string name = (string)identToken.Literal!;
         Expr? initializer = null;
@@ -80,7 +80,7 @@ public static class Parser
         if (tokens[next].Type != TokenType.Semicolon)
         {
             LogError(tokens[next].Line, "Expect ';' after value.");
-            return (new Stmt.Expression(new Literal(null)), -1, false);
+            return (new Stmt.Expression(Literal.Nil), -1, false);
         }
 
         return (new Stmt.Var(name, initializer), next + 1, true);
@@ -103,13 +103,36 @@ public static class Parser
 
     public static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
     {
-        return ParseEquality(tokens, idx);
+        return ParseAssignment(tokens, idx);
     }
+
+    public static (Expr, int, bool) ParseAssignment(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParseEquality(tokens, idx);
+        if (!ok) return (Literal.Nil, -1, false);
+
+        if (tokens[next].Type == TokenType.Equal)
+        {
+            var eq = tokens[next];
+            (var val, next, ok) = ParseAssignment(tokens, next + 1);
+            if (!ok) return (Literal.Nil, -1, false);
+
+            if (expr is Variable nameToken)
+            {
+                return (new Assign(nameToken.name, val), next, true);
+            }
+            
+            LogError(eq.Line, "Invalid assignment target");
+        }
+
+        return (expr, next, true);
+    }
+    
     private static (Expr, int, bool) ParseEquality(ReadOnlySpan<Token> tokens, int idx)
     {
         //equality chains are binary operations between comparison results (since comparisons happen just before equality)
         var (expr, nextIdx, ok) = ParseComparison(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
+        if (!ok) return (Literal.Nil, -1, false);
 
         var nextToken = tokens[nextIdx];
         while (nextToken.Type is TokenType.EqualEqual or TokenType.BangEqual)
@@ -117,7 +140,7 @@ public static class Parser
             var oper = nextToken;
 
             (var right, nextIdx, ok) = ParseComparison(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
+            if (!ok) return (Literal.Nil, -1, false);
             
             expr = new Binary(expr, oper, right);
             nextToken = tokens[nextIdx];
@@ -130,7 +153,7 @@ public static class Parser
     {
         //comparisons are binary operations between terms (since terms happen just before comparisons)
         var (expr, nextIdx, ok) = ParseTerm(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
+        if (!ok) return (Literal.Nil, -1, false);
 
         var nextToken = tokens[nextIdx];
         while (nextToken.Type is TokenType.Greater or TokenType.GreaterEqual or TokenType.Less or TokenType.LessEqual)
@@ -138,7 +161,7 @@ public static class Parser
             var oper = nextToken;
 
             (var right, nextIdx, ok) = ParseTerm(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
+            if (!ok) return (Literal.Nil, -1, false);
             
             expr = new Binary(expr, oper, right);
             nextToken = tokens[nextIdx];
@@ -150,7 +173,7 @@ public static class Parser
     {
         //parse as an addition/substraction chain of multiple operands. Those operands being expresions of higher precedence (factors are the next level)
         var (expr, nextIdx, ok) = ParseFactor(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
+        if (!ok) return (Literal.Nil, -1, false);
 
         //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
         var nextToken = tokens[nextIdx];
@@ -159,7 +182,7 @@ public static class Parser
             var oper = nextToken;
 
             (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
+            if (!ok) return (Literal.Nil, -1, false);
 
             expr = new Binary(expr, oper, right);
             nextToken = tokens[nextIdx];
@@ -172,7 +195,7 @@ public static class Parser
         //parse as a multiplication or division of multiple operands (a * b * c / d * e / f...)
         //take first operand, which has to be a unary expresion (number literal or unary('-' , number literal))
         var (expr, nextIdx, ok) = ParseUnary(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
+        if (!ok) return (Literal.Nil, -1, false);
 
         //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
         var nextToken = tokens[nextIdx];
@@ -181,7 +204,7 @@ public static class Parser
             var oper = nextToken;
 
             (var right, nextIdx, ok) = ParseUnary(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
+            if (!ok) return (Literal.Nil, -1, false);
 
             expr = new Binary(expr, oper, right);
             
@@ -197,7 +220,7 @@ public static class Parser
         if (token.Type == TokenType.Bang || token.Type == TokenType.Minus)
         {
             var (expr, nextIdx, ok) = ParseUnary(tokens, idx + 1);
-            if (!ok) return (new Literal(null), -1, false);
+            if (!ok) return (Literal.Nil, -1, false);
 
             return (new Unary(token, expr), nextIdx, true);
         }
@@ -214,23 +237,23 @@ public static class Parser
             case TokenType.True:
                 return (new Literal(true), idx + 1, true);
             case TokenType.Nil:
-                return (new Literal(null), idx + 1, true);
+                return (Literal.Nil, idx + 1, true);
             case TokenType.Number or TokenType.String:
                 return (new Literal(token.Literal), idx + 1, true);
             case TokenType.LeftParen:
                 var (expr, nextIdx, ok) = ParseExpression(tokens, idx + 1);
-                if (!ok) return (new Literal(null), -1, false);
+                if (!ok) return (Literal.Nil, -1, false);
                 if (tokens[nextIdx].Type != TokenType.RightParen)
                 {
                     LogError(tokens[nextIdx].Line, "Expect ')' after expression.");
-                    return (new Literal(null), -1, false);
+                    return (Literal.Nil, -1, false);
                 }
                 return (new Grouping(expr), nextIdx + 1, true);
             case TokenType.Identifier:
                 return (new Variable(token), idx+1, true);
             default:
                 LogError(tokens[idx].Line, "Expected expression.");
-                return (new Literal(null), -1, false);
+                return (Literal.Nil, -1, false);
         }
     }
 
@@ -268,9 +291,13 @@ public static class Parser
 public abstract record Expr; 
 public record Binary(Expr left, Token Operator, Expr right) : Expr;
 public record Grouping(Expr expr): Expr;
-public record Literal(object? value): Expr;
+public record Literal(object? value): Expr
+{
+    public static readonly Literal Nil = new Literal(value: null);
+};
 public record Unary(Token Operator, Expr right): Expr;
 public record Variable(Token name): Expr;
+public record Assign(Token name, Expr value): Expr;
 
 
 public abstract record Stmt

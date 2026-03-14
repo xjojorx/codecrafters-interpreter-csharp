@@ -57,6 +57,7 @@ public static class Interpreter
     public static (LoxValue, bool) Evaluate(Expr expression, LoxEnvironment environment) => expression switch
     {
         Variable varExp => EvaluateVariableAccess(varExp, environment),
+        Assign assignExp => EvaluateAssign(assignExp, environment),
         Literal lit => (LoxValue.FromValue(lit.value), true),
         Grouping { expr: var expr } => Evaluate(expr, environment),
         Unary un => EvaluateUnary(un.Operator, un.right, environment),
@@ -70,6 +71,15 @@ public static class Interpreter
         {
             LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
         }
+        return (val, ok);
+    }
+
+    private static (LoxValue, bool) EvaluateAssign(Assign expr, LoxEnvironment environment)
+    {
+        var (val, ok) = Evaluate(expr.value, environment);
+        if (!ok) return (LoxValue.Nil, false);
+        
+        ok = environment.Assign(expr.name.Lexeme, val);
         return (val, ok);
     }
     
@@ -328,5 +338,12 @@ public class LoxEnvironment
     public bool TryGet(string name, out LoxValue value)
     {
         return _memory.TryGetValue(name, out value!);
+    }
+
+    public bool Assign(string name, LoxValue value)
+    {
+        if (!_memory.ContainsKey(name)) return false;
+        _memory[name] = value;
+        return true;
     }
 }
