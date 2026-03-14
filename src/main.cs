@@ -41,7 +41,16 @@ internal class Program
             {
                 Commands.EvaluateFile(filename);
             } break;
-            case [var command]:
+            case ["run"]:
+            {
+                Console.Error.WriteLine("Usage: ./your_program.sh run <filename>");
+                Environment.Exit(1);
+            } break;
+            case ["run", var filename, ..]:
+            {
+                Commands.Run(filename);
+            } break;
+            case [var command, ..]:
             {
                 Console.Error.WriteLine($"Unknown command: {command}");
                 Environment.Exit(1);

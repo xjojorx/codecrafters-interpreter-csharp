@@ -7,6 +7,8 @@ using System.Text;
 
 namespace codecrafters.interpreter;
 
+using LoxProgram = List<Stmt>;
+
 public static class Commands
 {
     
@@ -43,7 +45,7 @@ public static class Commands
             Environment.Exit(65);
         }
 
-        (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
+        (var exp, _, ok) = Parser.ParseExpression(CollectionsMarshal.AsSpan(tokens), 0);
         if (!ok)
         {
             Environment.Exit(65);
@@ -63,7 +65,7 @@ public static class Commands
             Environment.Exit(65);
         }
 
-        (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
+        (var exp, _, ok) = Parser.ParseExpression(CollectionsMarshal.AsSpan(tokens), 0);
         if (!ok)
         {
             Environment.Exit(65);
@@ -78,10 +80,63 @@ public static class Commands
         
     }
 
+    public static void Run(string filename)
+    {
+        string fileContents = File.ReadAllText(filename);
+
+        var (tokens, ok) = Scanner.Scan(fileContents);
+        if (!ok)
+        {
+            Console.Error.WriteLine($"Invalid input");
+            Environment.Exit(65);
+        }
+
+        (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
+        if (!ok)
+        {
+            Environment.Exit(65);
+        }
+
+        var exitCode = Interpreter.Interpret(exp);
+        Environment.Exit(exitCode);
+    }
+
 }
 
 public static class Interpreter
 {
+    public static int Interpret(LoxProgram program)
+    {
+        foreach (var stmt in program)
+        {
+            bool ok = Execute(stmt);
+            if (!ok)
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    public static bool Execute(Stmt stmt)
+    {
+        LoxValue ret;
+        bool ok = false;
+        switch (stmt)
+        {
+            case Stmt.Print print:
+                (ret, ok) = Evaluate(print.expression);
+                if(ok) Console.WriteLine(ret);
+                break;
+            case Stmt.Expression expr:
+                (_, ok) = Evaluate(expr.expression);
+                break;
+        }
+
+        return ok;
+    }
+    
     public static (LoxValue, bool) Evaluate(Expr expression)
         => expression switch
         {

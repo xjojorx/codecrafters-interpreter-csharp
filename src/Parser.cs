@@ -2,15 +2,74 @@
 
 namespace codecrafters.interpreter;
 
+using LoxProgram = List<Stmt>;
+
 public static class Parser
 {
-    public static (Expr, bool) Parse(ReadOnlySpan<Token> tokens)
+    public static (LoxProgram, bool) Parse(ReadOnlySpan<Token> tokens)
     {
-        var (expr, _, ok) = ParseExpression(tokens, 0);
-        return (expr, ok);
+        List<Stmt> statements = new(capacity: 1024);
+        int idx = 0;
+        while (idx < tokens.Length && tokens[idx].Type != TokenType.Eof)
+        {
+            var (stmt, nextIdx, ok) = ParseStatement(tokens, idx);
+            if (!ok) return (statements, false);
+            
+            statements.Add(stmt);
+            idx = nextIdx;
+        }
+        return (statements, true);
     }
 
-    private static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
+    private static (Stmt, int, bool) ParseStatement(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var token = tokens[idx];
+        Stmt stmt;
+        int nextIdx;
+        bool ok;
+        switch (token.Type)
+        {
+            case TokenType.Print:
+                (stmt, nextIdx, ok) = ParsePrint(tokens, idx);
+                return (stmt, nextIdx, ok);
+            default:
+                (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
+                return (stmt, nextIdx, ok);
+                
+        }
+        
+    }
+
+    private static (Stmt, int, bool) ParsePrint(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParseExpression(tokens, idx+1);
+        if(!ok) return (new Stmt.Expression(expr), next, ok);
+        
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            LogError(tokens[next].Line, "Expect ';' after value.");
+            return (new Stmt.Expression(expr), next, false);
+        }
+
+        return (new Stmt.Print(expr), next + 1, true);
+
+    }
+    
+    private static (Stmt, int, bool) ParseExpressionStatement(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParseExpression(tokens, idx);
+        if(!ok) return (new Stmt.Expression(expr), next, ok);
+
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            LogError(tokens[next].Line, "Expect ';' after expression.");
+            return (new Stmt.Expression(expr), next, false);
+        }
+
+        return (new Stmt.Expression(expr), next + 1, true);
+    }
+
+    public static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
     {
         return ParseEquality(tokens, idx);
     }
@@ -177,3 +236,10 @@ public record Binary(Expr left, Token Operator, Expr right) : Expr;
 public record Grouping(Expr expr): Expr;
 public record Literal(object? value): Expr;
 public record Unary(Token Operator, Expr right): Expr;
+
+
+public abstract record Stmt
+{
+    public record Expression(Expr expression) : Stmt;
+    public record Print(Expr expression) : Stmt;
+}
