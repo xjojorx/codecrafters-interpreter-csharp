@@ -101,6 +101,9 @@ public static class Interpreter
         {
             ok = Execute(whileStmt.body, environment);
             if (!ok) return (LoxValue.Nil, false);
+            
+            (cond, ok) = Evaluate(whileStmt.condition, environment);
+            if (!ok) return (LoxValue.Nil, false);
         }
 
         return (LoxValue.Nil, true);
