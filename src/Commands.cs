@@ -306,11 +306,12 @@ public class LoxValue
         {
             LoxType.Nil => "nil",
             LoxType.Boolean => AsBool() ? "true" : "false",
-            LoxType.Number => $"{AsDouble():0.0#####}",
+            LoxType.Number => $"{AsDouble()}",
             LoxType.String => AsString(),
             _ => throw new ArgumentOutOfRangeException()
         };
     }
+
 }
 
 public enum LoxType : byte
