@@ -1,4 +1,6 @@
-﻿namespace codecrafters.interpreter;
+﻿using System.Globalization;
+
+namespace codecrafters.interpreter;
 
 public static class Commands
 {
@@ -172,8 +174,11 @@ public static class Scanner
                         }
                     }
 
-                    string lexeme = source.Substring(start);
+                    string lexeme = source.Substring(start, i-start);
                     tokens.Add(new(TokenType.Number, lexeme, line, double.Parse(lexeme)));
+                    
+                    //i is past the number's end, recede so it matches once incremented
+                    i--;
                 } break;
                 case var _ when char.IsLetter(curr):
                 case '_':
@@ -298,7 +303,7 @@ public struct Token
         TokenType.True  => "TRUE true null"   ,
         TokenType.Var   => "VAR var null"    ,
         TokenType.While => "WHILE while null"  ,
-        TokenType.Number => $"NUMBER {Lexeme} {Literal}",
+        TokenType.Number => $"NUMBER {Lexeme} {Literal:0.0#####}",
 
         _ => throw new ArgumentOutOfRangeException()
     };
