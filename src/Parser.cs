@@ -1,0 +1,179 @@
+﻿using System.Text;
+
+namespace codecrafters.interpreter;
+
+public static class Parser
+{
+    public static (Expr, bool) Parse(ReadOnlySpan<Token> tokens)
+    {
+        var (expr, _, ok) = ParseExpression(tokens, 0);
+        return (expr, ok);
+    }
+
+    private static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
+    {
+        return ParseEquality(tokens, idx);
+    }
+    private static (Expr, int, bool) ParseEquality(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //equality chains are binary operations between comparison results (since comparisons happen just before equality)
+        var (expr, nextIdx, ok) = ParseComparison(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.EqualEqual or TokenType.BangEqual)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseComparison(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+            
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+        
+    }
+    private static (Expr, int, bool) ParseComparison(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //comparisons are binary operations between terms (since terms happen just before comparisons)
+        var (expr, nextIdx, ok) = ParseTerm(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Greater or TokenType.GreaterEqual or TokenType.Less or TokenType.LessEqual)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseTerm(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+            
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+    }
+    private static (Expr, int, bool) ParseTerm(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //parse as an addition/substraction chain of multiple operands. Those operands being expresions of higher precedence (factors are the next level)
+        var (expr, nextIdx, ok) = ParseFactor(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Minus or TokenType.Plus)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+    }
+    private static (Expr, int, bool) ParseFactor(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //parse as a multiplication or division of multiple operands (a * b * c / d * e / f...)
+        //take first operand, which has to be a unary expresion (number literal or unary('-' , number literal))
+        var (expr, nextIdx, ok) = ParseUnary(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Star or TokenType.Slash)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseUnary(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            expr = new Binary(expr, oper, right);
+            
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+
+    }
+    private static (Expr, int, bool) ParseUnary(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var token = tokens[idx];
+        if (token.Type == TokenType.Bang || token.Type == TokenType.Minus)
+        {
+            var (expr, nextIdx, ok) = ParseUnary(tokens, idx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            return (new Unary(token, expr), nextIdx, true);
+        }
+
+        return ParsePrimary(tokens, idx);
+    }
+    private static (Expr, int, bool) ParsePrimary(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var token = tokens[idx];
+        switch (token.Type)
+        {
+            case TokenType.False:
+                return (new Literal(false), idx + 1, true);
+            case TokenType.True:
+                return (new Literal(true), idx + 1, true);
+            case TokenType.Nil:
+                return (new Literal(null), idx + 1, true);
+            case TokenType.Number or TokenType.String:
+                return (new Literal(token.Literal), idx + 1, true);
+            case TokenType.LeftParen:
+                var (expr, nextIdx, ok) = ParseExpression(tokens, idx + 1);
+                if (!ok) return (new Literal(null), -1, false);
+                if (tokens[nextIdx].Type != TokenType.RightParen)
+                {
+                    LogError(tokens[nextIdx].Line, "Expect ')' after expression.");
+                    return (new Literal(null), -1, false);
+                }
+                return (new Grouping(expr), nextIdx + 1, true);
+            default:
+                LogError(tokens[idx].Line, "Expected expression.");
+                return (new Literal(null), -1, false);
+        }
+    }
+
+    public static string SerializeExpr(Expr expr) => expr switch
+    {
+        Binary bin => Parenthesize(bin.Operator.Lexeme, bin.left, bin.right),
+        Grouping grp => Parenthesize("group", grp.expr),
+        Literal {value: true} => "true",
+        Literal {value: false} => "false",
+        Literal {value: double num} => $"{num:0.0#####}",
+        Literal lit => lit.value?.ToString() ?? "nil",
+        Unary un => Parenthesize(un.Operator.Lexeme, un.right),
+        _ => throw new Exception()
+    };
+
+    private static string Parenthesize(string name, params ReadOnlySpan<Expr> exprs)
+    {
+        StringBuilder sb = new StringBuilder($"({name}");
+        foreach (var expr in exprs)
+        {
+            sb.Append(' ');
+            sb.Append(SerializeExpr(expr));
+        }
+
+        sb.Append(')');
+        return sb.ToString();
+    }
+    
+    private static void LogError(int line, string msg)
+    {
+        Console.Error.WriteLine($"[line {line}] Error: {msg}");
+    }
+}
+
+public abstract record Expr; 
+public record Binary(Expr left, Token Operator, Expr right) : Expr;
+public record Grouping(Expr expr): Expr;
+public record Literal(object? value): Expr;
+public record Unary(Token Operator, Expr right): Expr;

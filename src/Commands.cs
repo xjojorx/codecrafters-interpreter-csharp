@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -51,189 +52,268 @@ public static class Commands
         Console.WriteLine(Parser.SerializeExpr(exp));
     }
 
-}
-
-public static class Parser
-{
-    public static (Expr, bool) Parse(ReadOnlySpan<Token> tokens)
+    public static void EvaluateFile(string filename)
     {
-        var (expr, _, ok) = ParseExpression(tokens, 0);
-        return (expr, ok);
-    }
+        string fileContents = File.ReadAllText(filename);
 
-    private static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
-    {
-        return ParseEquality(tokens, idx);
-    }
-    private static (Expr, int, bool) ParseEquality(ReadOnlySpan<Token> tokens, int idx)
-    {
-        //equality chains are binary operations between comparison results (since comparisons happen just before equality)
-        var (expr, nextIdx, ok) = ParseComparison(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
-
-        var nextToken = tokens[nextIdx];
-        while (nextToken.Type is TokenType.EqualEqual or TokenType.BangEqual)
+        var (tokens, ok) = Scanner.Scan(fileContents);
+        if (!ok)
         {
-            var oper = nextToken;
-
-            (var right, nextIdx, ok) = ParseComparison(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
-            
-            expr = new Binary(expr, oper, right);
-            nextToken = tokens[nextIdx];
+            Console.Error.WriteLine($"Invalid input");
+            Environment.Exit(65);
         }
 
-        return (expr, nextIdx, true);
+        (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
+        if (!ok)
+        {
+            Environment.Exit(65);
+        }
+
+        (var res, ok) = Interpreter.Evaluate(exp);
+        if(!ok)
+        {
+            Environment.Exit(65);
+        }
+        Console.WriteLine(res);
         
     }
-    private static (Expr, int, bool) ParseComparison(ReadOnlySpan<Token> tokens, int idx)
-    {
-        //comparisons are binary operations between terms (since terms happen just before comparisons)
-        var (expr, nextIdx, ok) = ParseTerm(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
 
-        var nextToken = tokens[nextIdx];
-        while (nextToken.Type is TokenType.Greater or TokenType.GreaterEqual or TokenType.Less or TokenType.LessEqual)
+}
+
+public static class Interpreter
+{
+    public static (LoxValue, bool) Evaluate(Expr expression)
+        => expression switch
         {
-            var oper = nextToken;
+            Literal lit => (LoxValue.FromValue(lit.value), true),
+            Grouping { expr: var expr } => Evaluate(expr),
+            Unary un => EvaluateUnary(un.Operator, un.right),
+            Binary bin => EvaluateBinary(bin.left, bin.Operator, bin.right),
+            _ => throw new ArgumentOutOfRangeException(nameof(expression), expression, null)
+        };
 
-            (var right, nextIdx, ok) = ParseTerm(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
-            
-            expr = new Binary(expr, oper, right);
-            nextToken = tokens[nextIdx];
-        }
-
-        return (expr, nextIdx, true);
-    }
-    private static (Expr, int, bool) ParseTerm(ReadOnlySpan<Token> tokens, int idx)
+    private static (LoxValue, bool) EvaluateUnary(Token oper, Expr right)
     {
-        //parse as an addition/substraction chain of multiple operands. Those operands being expresions of higher precedence (factors are the next level)
-        var (expr, nextIdx, ok) = ParseFactor(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
+        var (val, ok) = Evaluate(right);
+        if (!ok) return (new(LoxType.Nil, null), false);
 
-        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
-        var nextToken = tokens[nextIdx];
-        while (nextToken.Type is TokenType.Minus or TokenType.Plus)
+        switch (oper.Type)
         {
-            var oper = nextToken;
-
-            (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
-
-            expr = new Binary(expr, oper, right);
-            nextToken = tokens[nextIdx];
-        }
-
-        return (expr, nextIdx, true);
-    }
-    private static (Expr, int, bool) ParseFactor(ReadOnlySpan<Token> tokens, int idx)
-    {
-        //parse as a multiplication or division of multiple operands (a * b * c / d * e / f...)
-        //take first operand, which has to be a unary expresion (number literal or unary('-' , number literal))
-        var (expr, nextIdx, ok) = ParseUnary(tokens, idx);
-        if (!ok) return (new Literal(null), -1, false);
-
-        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
-        var nextToken = tokens[nextIdx];
-        while (nextToken.Type is TokenType.Star or TokenType.Slash)
-        {
-            var oper = nextToken;
-
-            (var right, nextIdx, ok) = ParseUnary(tokens, nextIdx + 1);
-            if (!ok) return (new Literal(null), -1, false);
-
-            expr = new Binary(expr, oper, right);
-            
-            nextToken = tokens[nextIdx];
-        }
-
-        return (expr, nextIdx, true);
-
-    }
-    private static (Expr, int, bool) ParseUnary(ReadOnlySpan<Token> tokens, int idx)
-    {
-        var token = tokens[idx];
-        if (token.Type == TokenType.Bang || token.Type == TokenType.Minus)
-        {
-            var (expr, nextIdx, ok) = ParseUnary(tokens, idx + 1);
-            if (!ok) return (new Literal(null), -1, false);
-
-            return (new Unary(token, expr), nextIdx, true);
-        }
-
-        return ParsePrimary(tokens, idx);
-    }
-    private static (Expr, int, bool) ParsePrimary(ReadOnlySpan<Token> tokens, int idx)
-    {
-        var token = tokens[idx];
-        switch (token.Type)
-        {
-            case TokenType.False:
-                return (new Literal(false), idx + 1, true);
-            case TokenType.True:
-                return (new Literal(true), idx + 1, true);
-            case TokenType.Nil:
-                return (new Literal(null), idx + 1, true);
-            case TokenType.Number or TokenType.String:
-                return (new Literal(token.Literal), idx + 1, true);
-            case TokenType.LeftParen:
-                var (expr, nextIdx, ok) = ParseExpression(tokens, idx + 1);
-                if (!ok) return (new Literal(null), -1, false);
-                if (tokens[nextIdx].Type != TokenType.RightParen)
+            case TokenType.Bang:
+                return (!val.AsBool(), true);
+            case TokenType.Minus:
+                if (val.Type != LoxType.Number)
                 {
-                    LogError(tokens[nextIdx].Line, "Expect ')' after expression.");
-                    return (new Literal(null), -1, false);
+                    LogError(oper.Line, "Operand must be a number.");
+                    return (new(LoxType.Nil, null), false);
                 }
-                return (new Grouping(expr), nextIdx + 1, true);
+                return (-val.AsDouble(), true);
             default:
-                LogError(tokens[idx].Line, "Expected expression.");
-                return (new Literal(null), -1, false);
+                return (new(LoxType.Nil, null), false);
         }
     }
 
-    public static string SerializeExpr(Expr expr) => expr switch
+    private static (LoxValue, bool) EvaluateBinary(Expr left, Token oper, Expr right)
     {
-        Binary bin => Parenthesize(bin.Operator.Lexeme, bin.left, bin.right),
-        Grouping grp => Parenthesize("group", grp.expr),
-        Literal {value: true} => "true",
-        Literal {value: false} => "false",
-        Literal {value: double num} => $"{num:0.0#####}",
-        Literal lit => lit.value?.ToString() ?? "nil",
-        Unary un => Parenthesize(un.Operator.Lexeme, un.right),
-        _ => throw new Exception()
-    };
+        var (v1, ok) = Evaluate(left);
+        if (!ok) return (new(LoxType.Nil, null), false);
+        
+        (var v2, ok) = Evaluate(right);
+        if (!ok) return (new(LoxType.Nil, null), false);
 
-    private static string Parenthesize(string name, params ReadOnlySpan<Expr> exprs)
-    {
-        StringBuilder sb = new StringBuilder($"({name}");
-        foreach (var expr in exprs)
+        return oper.Type switch
         {
-            sb.Append(' ');
-            sb.Append(SerializeExpr(expr));
+            TokenType.Plus => Addition(v1, v2, oper.Line),
+            TokenType.Minus => Subtraction(v1, v2, oper.Line),
+            TokenType.Star => Multiplication(v1, v2, oper.Line),
+            TokenType.Slash => Division(v1, v2, oper.Line),
+            TokenType.Greater => Greater(v1,v2, oper.Line),
+            TokenType.GreaterEqual => GreaterEqual(v1 , v2, oper.Line),
+            TokenType.Less => Less(v1, v2, oper.Line),
+            TokenType.LessEqual => LessEqual(v1, v2, oper.Line),
+            TokenType.EqualEqual => Equal(v1,v2, oper.Line),
+            TokenType.BangEqual => NotEqual(v1, v2, oper.Line),
+            _ => throw new ArgumentOutOfRangeException()
+        };
+    }
+
+
+    private static (LoxValue, bool) Addition(LoxValue v1, LoxValue v2, int line )
+    {
+        if (v1.Type == LoxType.Number || v2.Type == LoxType.Number)
+        {
+            return (v1.AsDouble() + v2.AsDouble(), true);
+        }
+        if (v1.Type == LoxType.String || v2.Type == LoxType.String)
+        {
+            return (v1.AsString() + v2.AsString(), true);
+        }
+        LogError(line, "Operands must be two numbers or two strings.");
+        return (new(LoxType.Nil, null), false);
+    }
+    private static (LoxValue, bool) Subtraction(LoxValue v1, LoxValue v2, int line)
+    {
+        if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
+        {
+            LogError(line, "Operands must be numbers.");
+            return (0, false);
         }
 
-        sb.Append(')');
-        return sb.ToString();
+        return (v1.AsDouble() - v2.AsDouble(), true);
     }
+    private static (LoxValue, bool) Multiplication(LoxValue v1, LoxValue v2, int line)
+    {
+        if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
+        {
+            LogError(line, "Operands must be numbers.");
+            return (0, false);
+        }
+
+        return (v1.AsDouble() * v2.AsDouble(), true);
+    }
+    private static (LoxValue, bool) Division(LoxValue v1, LoxValue v2, int line)
+    {
+        if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
+        {
+            LogError(line, "Operands must be numbers.");
+            return (0, false);
+        }
+
+        if (v2.AsDouble() == 0)
+        {
+            return (double.NaN, true);
+        }
+
+        return (v1.AsDouble() / v2.AsDouble(), true);
+    }
+
+    private enum CompareResult : byte { Lt, Eq, Gt }
+
+    private static (CompareResult, bool) Compare(LoxValue v1, LoxValue v2, int line)
+    {
+        if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
+        {
+            LogError(line, "Operands must be numbers.");
+            return (0, false);
+        }
+
+        var d1 = v1.AsDouble();
+        var d2 = v2.AsDouble();
+        return (d1 - d2) switch
+        {
+            > 0 => (CompareResult.Gt, true),
+            < 0 => (CompareResult.Lt, true),
+            0 => (CompareResult.Eq, true),
+            double.NaN => (0, false),
+        };
+        
+    }
+    private static (bool, bool) Equal(LoxValue v1, LoxValue v2, int line)
+    {
+        return (v1.Type, v2.Type) switch
+        {
+            var (a, b) when a != b => (false, true), //different types are not equal
+            (LoxType.Number, LoxType.Number) => (v1.AsDouble() == v2.AsDouble(), true),
+            (LoxType.Nil, LoxType.Nil) => (true, true),
+            (LoxType.Boolean, LoxType.Boolean) => (v1.AsBool() == v2.AsBool(), true),
+            (LoxType.String, LoxType.String) => (v1.AsString() == v2.AsString(), true),
+            _ => (false, false)
+        };
+    }
+    private static (bool, bool) NotEqual(LoxValue v1, LoxValue v2, int line)
+    {
+        var (cmp, ok) = Equal(v1, v2, line);
+        if (!ok) return (false, false);
+        return (!cmp, true);
+    }
+    private static (bool, bool) Greater(LoxValue v1, LoxValue v2, int line)
+    {
+        var (cmp, ok) = Compare(v1, v2, line);
+        if (!ok) return (false, false);
+        return (cmp == CompareResult.Gt, true);
+    }
+    private static (bool, bool) GreaterEqual(LoxValue v1, LoxValue v2, int line)
+    {
+        var (cmp, ok) = Compare(v1, v2, line);
+        if (!ok) return (false, false);
+        return (cmp == CompareResult.Eq ||cmp == CompareResult.Gt, true);
+    }
+    private static (bool, bool) Less(LoxValue v1, LoxValue v2, int line) {
+        var (cmp, ok) = Compare(v1, v2, line);
+        if (!ok) return (false, false);
+        return (cmp == CompareResult.Lt, true);
+    }
+    private static (bool, bool) LessEqual(LoxValue v1, LoxValue v2, int line)
+    {
+        var (cmp, ok) = Compare(v1, v2, line);
+        if (!ok) return (false, false);
+        return (cmp == CompareResult.Eq ||cmp == CompareResult.Lt, true);
+    }
+    
     
     private static void LogError(int line, string msg)
     {
-        Console.Error.WriteLine($"[line {line}] Error: {msg}");
+        Console.Error.WriteLine($"{msg}\n[line {line}]");
     }
 }
 
-public abstract record Expr; 
-public record Binary(Expr left, Token Operator, Expr right) : Expr;
-public record Grouping(Expr expr): Expr;
-public record Literal(object? value): Expr;
-public record Unary(Token Operator, Expr right): Expr;
-
-
-public enum ExpressionType : byte
+public class LoxValue
 {
-    Literal,  // E = T
-    Unary,    // E OP E
-    Binary,   // OP E
-    Grouping, // ( E )
+    public LoxType Type { get; set; } 
+    public object? Value { get; set; }
+
+    public LoxValue(LoxType type, object? value)
+    {
+        Type = type;
+        Value = value;
+    }
+
+    public static LoxValue FromValue<T>(T value) => value switch
+    {
+        null => new(LoxType.Nil, null),
+        double => new(LoxType.Number, value),
+        int => new(LoxType.Number, value),
+        string => new(LoxType.String, value),
+        bool => new(LoxType.Boolean, value),
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, null)
+    };
+
+    public static implicit operator LoxValue(double val) => FromValue(val);
+    public static implicit operator LoxValue(string val) => FromValue(val);
+    public static implicit operator LoxValue(bool val) => FromValue(val);
+
+    public double AsDouble()
+    {
+        if (Type != LoxType.Number) throw new Exception("Not a number");
+        return (double)Value!;
+    }
+    
+    public string AsString()
+    {
+        if (Type != LoxType.String) throw new Exception("Not a string");
+        return (string)Value!;
+    }
+    
+    public bool AsBool()
+    {
+        if(Type == LoxType.Boolean) return (bool)Value!;
+        return Value is not null;
+    }
+
+    public override string ToString()
+    {
+        return Type switch
+        {
+            LoxType.Nil => "nil",
+            LoxType.Boolean => AsBool() ? "true" : "false",
+            LoxType.Number => $"{AsDouble():0.0#####}",
+            LoxType.String => AsString(),
+            _ => throw new ArgumentOutOfRangeException()
+        };
+    }
+}
+
+public enum LoxType : byte
+{
+    Nil, Boolean, Number, String
 }

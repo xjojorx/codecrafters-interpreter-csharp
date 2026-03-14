@@ -32,6 +32,15 @@ internal class Program
             {
                 Commands.ParseFile(filename);
             } break;
+            case ["evaluate"]:
+            {
+                Console.Error.WriteLine("Usage: ./your_program.sh evaluate <filename>");
+                Environment.Exit(1);
+            } break;
+            case ["evaluate", var filename, ..]:
+            {
+                Commands.EvaluateFile(filename);
+            } break;
             case [var command]:
             {
                 Console.Error.WriteLine($"Unknown command: {command}");
