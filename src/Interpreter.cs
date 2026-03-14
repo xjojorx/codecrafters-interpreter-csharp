@@ -66,6 +66,10 @@ public static class Interpreter
     private static (LoxValue, bool) EvaluateVariableAccess(Variable expr, LoxEnvironment environment)
     {
         var ok = environment.TryGet(expr.name, out var val);
+        if (!ok)
+        {
+            LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
+        }
         return (val, ok);
     }
     
