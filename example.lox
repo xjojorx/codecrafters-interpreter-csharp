@@ -1,4 +1,3 @@
-﻿{
-var baz = "quz";
-print baz;
+﻿if (false){
+print "block body";
 }

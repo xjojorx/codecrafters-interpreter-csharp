@@ -24,7 +24,7 @@ public static class Interpreter
     public static bool Execute(Stmt stmt, LoxEnvironment environment)
     {
         LoxValue ret;
-        bool ok = false;
+        bool ok = true;
         switch (stmt)
         {
             case Stmt.Print print:
@@ -36,6 +36,9 @@ public static class Interpreter
                 break;
             case Stmt.Block blockStmt:
                 (_, ok) = ExecuteBlock(blockStmt, environment);
+                break;
+            case Stmt.If ifStmt:
+                (_, ok) = ExecuteIf(ifStmt, environment);
                 break;
             case Stmt.Expression expr:
                 (_, ok) = Evaluate(expr.expression, environment);
@@ -65,9 +68,26 @@ public static class Interpreter
         foreach (var stmt in blockSmt.statements)
         {
             ok = Execute(stmt, localEnv);
+            if (!ok) break;
         }
 
         return (ret, ok);
+    }
+    
+    public static (LoxValue, bool) ExecuteIf(Stmt.If ifSmt, LoxEnvironment environment)
+    {
+        var (cond, ok) = Evaluate(ifSmt.condition, environment);
+        if (!ok) return (LoxValue.Nil, false);
+        if (cond.AsBool())
+        {
+            ok = Execute(ifSmt.then, environment);
+        }
+        else
+        {
+            ok = Execute(ifSmt.elseBranch!, environment);
+        }
+
+        return (LoxValue.Nil, ok);
     }
     
     public static (LoxValue, bool) Evaluate(Expr expression, LoxEnvironment environment) => expression switch

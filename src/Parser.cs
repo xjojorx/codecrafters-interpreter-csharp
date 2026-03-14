@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Net.Security;
+using System.Text;
 
 namespace codecrafters.interpreter;
 
@@ -36,6 +37,8 @@ public static class Parser
                 return ParseVar(tokens, idx);
             case TokenType.LeftBrace:
                 return ParseBlock(tokens, idx + 1);
+            case TokenType.If:
+                return ParseIf(tokens, idx + 1);
             default:
                 (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
                 return (stmt, nextIdx, ok);
@@ -108,6 +111,36 @@ public static class Parser
             return (new Stmt.Block(statements), -1, false);
         }
         return (new Stmt.Block(statements), next+1, true);
+    }
+
+    private static (Stmt, int, bool) ParseIf(ReadOnlySpan<Token> tokens, int idx)
+    {
+        if (tokens[idx].Type != TokenType.LeftParen)
+        {
+            LogError(tokens[idx].Line, "Expect '(' after if.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        var (cond, next, ok) = ParseExpression(tokens, idx + 1);
+        if(!ok) return (new Stmt.Expression(cond), next, false);
+        
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            LogError(tokens[next].Line, "Expect ')' after if condition.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        (var thenBranch, next, ok) = ParseStatement(tokens, next+1);
+        if(!ok) return (thenBranch, next, false);
+
+        Stmt? elseBranch = null;
+        if (tokens[next].Type == TokenType.Else)
+        {
+            (elseBranch, next, ok) = ParseStatement(tokens, next + 1);
+            if(!ok) return (thenBranch, next, false);
+        }
+
+        return (new Stmt.If(cond, thenBranch, elseBranch), next, true);
     }
     
     private static (Stmt, int, bool) ParseExpressionStatement(ReadOnlySpan<Token> tokens, int idx)
@@ -331,4 +364,6 @@ public abstract record Stmt
     public record Var(String name, Expr? initializer): Stmt;
 
     public record Block(List<Stmt> statements) : Stmt;
+
+    public record If(Expr condition, Stmt then, Stmt? elseBranch) : Stmt;
 }
