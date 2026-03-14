@@ -193,7 +193,7 @@ public static class Parser
         while (tokens[next].Type == TokenType.Or)
         {
             var op = tokens[next];
-            (var right, next, ok) = ParseAnd(tokens, idx + 1);
+            (var right, next, ok) = ParseAnd(tokens, next + 1);
             if (!ok) return (Literal.Nil, -1, false);
             expr = new Logical(expr, op, right);
         }
