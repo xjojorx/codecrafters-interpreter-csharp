@@ -72,7 +72,7 @@ public static class Commands
         (var res, ok) = Interpreter.Evaluate(exp);
         if(!ok)
         {
-            Environment.Exit(65);
+            Environment.Exit(70);
         }
         Console.WriteLine(res);
         
