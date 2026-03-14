@@ -1,4 +1,8 @@
 ﻿using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Text;
 
 namespace codecrafters.interpreter;
 
@@ -11,7 +15,7 @@ public static class Commands
 
         if (string.IsNullOrWhiteSpace(fileContents))
         {
-            Console.WriteLine("EOF  null"); // Placeholder, replace this line when implementing the scanner
+            Console.WriteLine("EOF  null");
             return;
         }
 
@@ -27,307 +31,207 @@ public static class Commands
         }
     }
 
-}
-
-public static class Scanner
-{
-    public static (List<Token>, bool) Scan(string source)
+    public static void ParseFile(string filename)
     {
-        var tokens = new List<Token>(capacity: 1024);
+        string fileContents = File.ReadAllText(filename);
 
-        int i = 0;
-        int start;
-        int line = 1;
-        
-        bool ok = true;
-
-        while (i < source.Length)
+        var (tokens, ok) = Scanner.Scan(fileContents);
+        if (!ok)
         {
-            char curr = source[i];
-            switch (curr)
-            {
-                case '\n': line++; break;
-                case ' ' or '\r' or '\t': break;
-                case '(': tokens.Add(new(TokenType.LeftParen, "(", line)); break;
-                case ')': tokens.Add(new(TokenType.RightParen, ")", line)); break;
-                case '{': tokens.Add(new(TokenType.LeftBrace, "{", line)); break;
-                case '}': tokens.Add(new(TokenType.RightBrace, "}", line)); break;
-                case ',': tokens.Add(new(TokenType.Comma, ",", line)); break;
-                case '.': tokens.Add(new(TokenType.Dot, ".", line)); break;
-                case '-': tokens.Add(new(TokenType.Minus, "-", line)); break;
-                case '+': tokens.Add(new(TokenType.Plus, "+", line)); break;
-                case ';': tokens.Add(new(TokenType.Semicolon, ";", line)); break;
-                case '*': tokens.Add(new(TokenType.Star, "*", line)); break;
-                case '!':
-                {
-                    if (i < source.Length-1 && source[i + 1] == '=')
-                    {
-                        tokens.Add(new(TokenType.BangEqual, "!=", line));
-                        i++;
-                    }
-                    else
-                    {
-                        tokens.Add(new(TokenType.Bang, "!", line));
-                    }
-                } break;
-                case '=':
-                {
-                    if (i < source.Length-1 && source[i + 1] == '=')
-                    {
-                        tokens.Add(new(TokenType.EqualEqual, "==", line));
-                        i++;
-                    }
-                    else
-                    {
-                        tokens.Add(new(TokenType.Equal, "=", line));
-                    }
-                } break;
-                case '<':
-                {
-                    if (i < source.Length-1 && source[i + 1] == '=')
-                    {
-                        tokens.Add(new(TokenType.LessEqual, "<=", line));
-                        i++;
-                    }
-                    else
-                    {
-                        tokens.Add(new(TokenType.Less, "<", line));
-                    }
-                } break;
-                case '>':
-                {
-                    if (i < source.Length-1 && source[i + 1] == '=')
-                    {
-                        tokens.Add(new(TokenType.GreaterEqual, "=", line));
-                        i++;
-                    }
-                    else
-                    {
-                        tokens.Add(new(TokenType.Greater, ">", line));
-                    }
-                } break;
-                case '/':
-                {
-                    if (i < source.Length - 1 && source[i + 1] == '/')
-                    {
-                        //advance both slashes
-                        i+=2;
-                        //advance until end of line/file
-                        while (i < source.Length && source[i] != '\n')
-                        {
-                            i++;
-                        }
-
-                        if (i < source.Length)
-                        {
-                            line++ ;
-                        }
-                    }
-                    else
-                    {
-                        tokens.Add(new(TokenType.Slash, "/", line));
-                    }
-                } break;
-                case '"':
-                {
-                    start = i+1;
-                    //consume the start
-                    i++;
-                    while (i < source.Length && source[i] != '"')
-                    {
-                        if(source[i] == '\n') line++;
-                        i++;
-                    }
-                    if (i < source.Length)
-                    {
-                        tokens.Add( new( TokenType.String, 
-                            source.Substring(start-1, i-start+2),  
-                            line, source.Substring(start, i-start))
-                        );
-                    }
-                    else
-                    {
-                        LogError(line, $"Unterminated string.");
-                        ok = false;
-                    }
-                } break;
-                case var _ when char.IsDigit(curr):
-                {
-                    start = i;
-                    i++;
-                    bool dotFound = false;
-                    bool end = false;
-                    while (i < source.Length && !end)
-                    {
-                        switch (source[i])
-                        {
-                            case var c when char.IsDigit(c):
-                            {
-                                i++;
-                            } break;
-                            case '.' when !dotFound:
-                            {
-                                dotFound = true;
-                                i++;
-                            } break;
-                            default: end = true; break;
-                        }
-                    }
-
-                    string lexeme = source.Substring(start, i-start);
-                    tokens.Add(new(TokenType.Number, lexeme, line, double.Parse(lexeme)));
-                    
-                    //i is past the number's end, recede so it matches once incremented
-                    i--;
-                } break;
-                case var _ when char.IsLetter(curr):
-                case '_':
-                {
-                    //identifier
-                    start = i;
-                    while (i < source.Length && (char.IsLetterOrDigit(source[i]) || source[i] == '_'))
-                    {
-                        i++;
-                    }
-
-                    string lexeme = source.Substring(start, i-start);
-                    tokens.Add(Token.ParseIdentifier(lexeme, line));
-                    
-                    // recede i, so the next iteration points just after the identifier
-                    i--;
-
-                } break;
-                default:
-                {
-                    LogError(line, $"Unexpected character: {curr}");
-                    ok = false;
-                    break;
-                }
-            }
-            i++;
+            Console.Error.WriteLine($"Invalid input");
+            Environment.Exit(65);
         }
-        tokens.Add(new(TokenType.Eof, "", line));
-        return (tokens, ok);
+
+        (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
+        if (!ok)
+        {
+        }
+
+        Console.WriteLine(Parser.SerializeExpr(exp));
     }
 
+}
+
+public static class Parser
+{
+    public static (Expr, bool) Parse(ReadOnlySpan<Token> tokens)
+    {
+        var (expr, _, ok) = ParseExpression(tokens, 0);
+        return (expr, ok);
+    }
+
+    private static (Expr, int, bool) ParseExpression(ReadOnlySpan<Token> tokens, int idx)
+    {
+        return ParseEquality(tokens, idx);
+    }
+    private static (Expr, int, bool) ParseEquality(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //equality chains are binary operations between comparison results (since comparisons happen just before equality)
+        var (expr, nextIdx, ok) = ParseComparison(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.EqualEqual or TokenType.BangEqual)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+            
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+        
+    }
+    private static (Expr, int, bool) ParseComparison(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //comparisons are binary operations between terms (since terms happen just before comparisons)
+        var (expr, nextIdx, ok) = ParseTerm(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Greater or TokenType.GreaterEqual or TokenType.Less or TokenType.LessEqual)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+            
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+    }
+    private static (Expr, int, bool) ParseTerm(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //parse as an addition/substraction chain of multiple operands. Those operands being expresions of higher precedence (factors are the next level)
+        var (expr, nextIdx, ok) = ParseFactor(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Minus or TokenType.Plus)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseTerm(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            expr = new Binary(expr, oper, right);
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+    }
+    private static (Expr, int, bool) ParseFactor(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //parse as a multiplication or division of multiple operands (a * b * c / d * e / f...)
+        //take first operand, which has to be a unary expresion (number literal or unary('-' , number literal))
+        var (expr, nextIdx, ok) = ParseUnary(tokens, idx);
+        if (!ok) return (new Literal(null), -1, false);
+
+        //while the next token is an operand of the same level of precedence, keep adding to the right side of the  expression
+        var nextToken = tokens[nextIdx];
+        while (nextToken.Type is TokenType.Star or TokenType.Slash)
+        {
+            var oper = nextToken;
+
+            (var right, nextIdx, ok) = ParseFactor(tokens, nextIdx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            expr = new Binary(expr, oper, right);
+            
+            nextToken = tokens[nextIdx];
+        }
+
+        return (expr, nextIdx, true);
+
+    }
+    private static (Expr, int, bool) ParseUnary(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var token = tokens[idx];
+        if (token.Type == TokenType.Bang || token.Type == TokenType.Minus)
+        {
+            var (expr, nextIdx, ok) = ParseUnary(tokens, idx + 1);
+            if (!ok) return (new Literal(null), -1, false);
+
+            return (new Unary(token, expr), nextIdx, true);
+        }
+
+        return ParsePrimary(tokens, idx);
+    }
+    private static (Expr, int, bool) ParsePrimary(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var token = tokens[idx];
+        switch (token.Type)
+        {
+            case TokenType.False:
+                return (new Literal(false), idx + 1, true);
+            case TokenType.True:
+                return (new Literal(true), idx + 1, true);
+            case TokenType.Nil:
+                return (new Literal(null), idx + 1, true);
+            case TokenType.Number or TokenType.String:
+                return (new Literal(token.Literal), idx + 1, true);
+            case TokenType.LeftParen:
+                var (expr, nextIdx, ok) = ParseExpression(tokens, idx + 1);
+                if (!ok) return (new Literal(null), -1, false);
+                if (tokens[nextIdx].Type != TokenType.RightParen)
+                {
+                    LogError(tokens[nextIdx].Line, "Expect ')' after expression.");
+                    return (new Literal(null), -1, false);
+                }
+                return (new Grouping(expr), nextIdx + 1, true);
+            default:
+                LogError(tokens[idx].Line, "Expected expression.");
+                return (new Literal(null), -1, false);
+        }
+    }
+
+    public static string SerializeExpr(Expr expr) => expr switch
+    {
+        Binary bin => Parenthesize(bin.Operator.Lexeme, bin.left, bin.right),
+        Grouping grp => Parenthesize("group", grp.expr),
+        Literal {value: true} => "true",
+        Literal {value: false} => "false",
+        Literal lit => lit.value?.ToString() ?? "nil",
+        Unary un => Parenthesize(un.Operator.Lexeme, un.right),
+        _ => throw new Exception()
+    };
+
+    private static string Parenthesize(string name, params ReadOnlySpan<Expr> exprs)
+    {
+        StringBuilder sb = new StringBuilder($"({name}");
+        foreach (var expr in exprs)
+        {
+            sb.Append(' ');
+            sb.Append(SerializeExpr(expr));
+        }
+
+        sb.Append(')');
+        return sb.ToString();
+    }
+    
     private static void LogError(int line, string msg)
     {
         Console.Error.WriteLine($"[line {line}] Error: {msg}");
     }
-    
 }
 
+public abstract record Expr; 
+public record Binary(Expr left, Token Operator, Expr right) : Expr;
+public record Grouping(Expr expr): Expr;
+public record Literal(object? value): Expr;
+public record Unary(Token Operator, Expr right): Expr;
 
-public struct Token
+
+public enum ExpressionType : byte
 {
-    public TokenType Type { get; set; }
-    public string Lexeme { get; set; }
-    public object? Literal { get; set; }
-    public int Line { get; set; }
-
-    public Token(TokenType type, string lexeme, int line, object? literal = null)
-    {
-        Type = type;
-        Lexeme = lexeme;
-        Line = line;
-        Literal = literal;
-    }
-
-    public static Token ParseIdentifier(string lexeme, int line)
-    {
-        var res = new Token();
-        res.Lexeme = lexeme;
-        res.Line = line;
-
-        res.Type = lexeme switch
-        {
-            "and"    => TokenType.And,
-            "class"  => TokenType.Class,
-            "else"   => TokenType.Else,
-            "false"  => TokenType.False,
-            "for"    => TokenType.For,
-            "fun"    => TokenType.Fun,
-            "if"     => TokenType.If,
-            "nil"    => TokenType.Nil,
-            "or"     => TokenType.Or,
-            "print"  => TokenType.Print,
-            "return" => TokenType.Return,
-            "super"  => TokenType.Super,
-            "this"   => TokenType.This,
-            "true"   => TokenType.True,
-            "var"    => TokenType.Var,
-            "while"  => TokenType.While,
-            _ => TokenType.Identifier
-        };
-        return res;
-    }
-
-    public override string ToString() => Type switch
-    {
-
-        TokenType.LeftParen => "LEFT_PAREN ( null",
-        TokenType.RightParen => "RIGHT_PAREN ) null",
-        TokenType.LeftBrace => "LEFT_BRACE { null",
-        TokenType.RightBrace => "RIGHT_BRACE } null",
-        TokenType.Eof => "EOF  null",
-        TokenType.Comma => "COMMA , null",
-        TokenType.Dot => "DOT . null",
-        TokenType.Minus => "MINUS - null",
-        TokenType.Plus => "PLUS + null",
-        TokenType.Semicolon => "SEMICOLON ; null",
-        TokenType.Star => "STAR * null",
-        TokenType.Slash => "SLASH / null",
-        TokenType.Equal => "EQUAL = null",
-        TokenType.EqualEqual => "EQUAL_EQUAL == null",
-        TokenType.Bang => "BANG ! null",
-        TokenType.BangEqual => "BANG_EQUAL != null",
-        TokenType.Less => "LESS < null",
-        TokenType.LessEqual => "LESS_EQUAL <= null",
-        TokenType.Greater => "GREATER > null",
-        TokenType.GreaterEqual => "GREATER_EQUAL >= null",
-        TokenType.String => $"STRING {Lexeme} {Literal}",
-        TokenType.Identifier => $"IDENTIFIER {Lexeme} null",
-        TokenType.And   => "AND and null",
-        TokenType.Class => "CLASS class null"  ,
-        TokenType.Else  => "ELSE else null"   ,
-        TokenType.False => "FALSE false null"  ,
-        TokenType.For   => "FOR for null"    ,
-        TokenType.Fun   => "FUN fun null"    ,
-        TokenType.If    => "IF if null"     ,
-        TokenType.Nil   => "NIL nil null"    ,
-        TokenType.Or    => "OR or null"     ,
-        TokenType.Print => "PRINT print null"  ,
-        TokenType.Return=> "RETURN return null" ,
-        TokenType.Super => "SUPER super null"  ,
-        TokenType.This  => "THIS this null"   ,
-        TokenType.True  => "TRUE true null"   ,
-        TokenType.Var   => "VAR var null"    ,
-        TokenType.While => "WHILE while null"  ,
-        TokenType.Number => $"NUMBER {Lexeme} {Literal:0.0#####}",
-
-        _ => throw new ArgumentOutOfRangeException()
-    };
-
-}
-
-public enum TokenType: byte
-{
-    // Single-character tokens.
-    LeftParen, RightParen, LeftBrace, RightBrace,
-    Comma, Dot, Minus, Plus, Semicolon, Slash, Star,
-
-    // One or two character tokens.
-    Bang, BangEqual,
-    Equal, EqualEqual,
-    Greater, GreaterEqual,
-    Less, LessEqual,
-
-    // Literals.
-    Identifier, String, Number,
-
-    // Keywords.
-    And, Class, Else, False, Fun, For, If, Nil, Or,
-    Print, Return, Super, This, True, Var, While,
-
-    Eof
+    Literal,  // E = T
+    Unary,    // E OP E
+    Binary,   // OP E
+    Grouping, // ( E )
 }

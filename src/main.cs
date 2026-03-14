@@ -14,14 +14,23 @@ internal class Program
 
 
         switch(args) {
-            case ["tokenize", var filename, ..]:
-            {
-                Commands.TokenizeFile(filename);
-            } break;
             case ["tokenize"]:
             {
                 Console.Error.WriteLine("Usage: ./your_program.sh tokenize <filename>");
                 Environment.Exit(1);
+            } break;
+            case ["tokenize", var filename, ..]:
+            {
+                Commands.TokenizeFile(filename);
+            } break;
+            case ["parse"]:
+            {
+                Console.Error.WriteLine("Usage: ./your_program.sh parse <filename>");
+                Environment.Exit(1);
+            } break;
+            case ["parse", var filename, ..]:
+            {
+                Commands.ParseFile(filename);
             } break;
             case [var command]:
             {
