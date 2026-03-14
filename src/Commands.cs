@@ -140,11 +140,11 @@ public static class Interpreter
 
     private static (LoxValue, bool) Addition(LoxValue v1, LoxValue v2, int line )
     {
-        if (v1.Type == LoxType.Number || v2.Type == LoxType.Number)
+        if (v1.Type == LoxType.Number && v2.Type == LoxType.Number)
         {
             return (v1.AsDouble() + v2.AsDouble(), true);
         }
-        if (v1.Type == LoxType.String || v2.Type == LoxType.String)
+        if (v1.Type == LoxType.String && v2.Type == LoxType.String)
         {
             return (v1.AsString() + v2.AsString(), true);
         }
