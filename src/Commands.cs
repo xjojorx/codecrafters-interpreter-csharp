@@ -192,6 +192,7 @@ public static class Scanner
             }
             i++;
         }
+        tokens.Add(new(TokenType.Eof, "", line));
         return tokens;
     }
     
