@@ -1,11 +1,6 @@
-﻿using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.JavaScript;
-using System.Xml;
+﻿namespace codecrafters.interpreter;
 
-namespace codecrafters.interpreter;
-
-public class Commands
+public static class Commands
 {
     
     public static void TokenizeFile(string filename)
@@ -19,12 +14,14 @@ public class Commands
         }
 
         var (tokens, ok) = Scanner.Scan(fileContents);
-        if (ok)
+        if (!ok)
         {
-            foreach (var token in tokens)
-            {
-                Console.WriteLine(token.ToString());
-            }
+            Environment.Exit(65);
+        }
+
+        foreach (var token in tokens)
+        {
+            Console.WriteLine(token.ToString());
         }
     }
 
@@ -37,10 +34,10 @@ public static class Scanner
         var tokens = new List<Token>(capacity: 1024);
 
         int i = 0;
-        int start = 0;
+        int start;
         int line = 1;
         
-        bool errors = false;
+        bool ok = true;
 
         while (i < source.Length)
         {
@@ -51,7 +48,7 @@ public static class Scanner
                 case ' ' or '\r' or '\t': break;
                 case '(': tokens.Add(new(TokenType.LeftParen, "(", line)); break;
                 case ')': tokens.Add(new(TokenType.RightParen, ")", line)); break;
-                case '{': tokens.Add(new(TokenType.LeftBrace, "x", line)); break;
+                case '{': tokens.Add(new(TokenType.LeftBrace, "{", line)); break;
                 case '}': tokens.Add(new(TokenType.RightBrace, "}", line)); break;
                 case ',': tokens.Add(new(TokenType.Comma, ",", line)); break;
                 case '.': tokens.Add(new(TokenType.Dot, ".", line)); break;
@@ -144,6 +141,7 @@ public static class Scanner
                     else
                     {
                         LogError(line, $"Unterminated string.");
+                        ok = false;
                     }
                 } break;
                 case var _ when char.IsDigit(curr):
@@ -192,13 +190,14 @@ public static class Scanner
                 default:
                 {
                     LogError(line, $"Unexpected character: {curr}");
-                    return (tokens, false);
+                    ok = false;
+                    break;
                 }
             }
             i++;
         }
         tokens.Add(new(TokenType.Eof, "", line));
-        return (tokens, true);
+        return (tokens, ok);
     }
 
     private static void LogError(int line, string msg)
