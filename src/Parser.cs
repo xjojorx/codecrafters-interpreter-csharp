@@ -32,6 +32,8 @@ public static class Parser
             case TokenType.Print:
                 (stmt, nextIdx, ok) = ParsePrint(tokens, idx);
                 return (stmt, nextIdx, ok);
+            case TokenType.Var:
+                return ParseVar(tokens, idx);
             default:
                 (stmt, nextIdx, ok)  = ParseExpressionStatement(tokens, idx);
                 return (stmt, nextIdx, ok);
@@ -52,6 +54,36 @@ public static class Parser
         }
 
         return (new Stmt.Print(expr), next + 1, true);
+
+    }
+    
+    private static (Stmt, int, bool) ParseVar(ReadOnlySpan<Token> tokens, int idx)
+    {
+        //idx = var, idx+1 = ident, idx+2 = '=', idx+3 = init
+        var identToken = tokens[idx+1];
+        if (identToken.Type != TokenType.Identifier)
+        {
+            LogError(identToken.Line, "Expect variable name.");
+            return (new Stmt.Expression(new Literal(null)), -1, false);
+        }
+        string name = (string)identToken.Literal!;
+        Expr? initializer = null;
+        int next = idx + 2;
+        
+        if (tokens[next].Type == TokenType.Equal)
+        {
+            (initializer, next, var ok) = ParseExpression(tokens, next+1);
+            if(!ok) return (new Stmt.Expression(initializer), next, ok);
+        }
+        
+        
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            LogError(tokens[next].Line, "Expect ';' after value.");
+            return (new Stmt.Expression(new Literal(null)), -1, false);
+        }
+
+        return (new Stmt.Var(name, initializer), next + 1, true);
 
     }
     
@@ -194,6 +226,8 @@ public static class Parser
                     return (new Literal(null), -1, false);
                 }
                 return (new Grouping(expr), nextIdx + 1, true);
+            case TokenType.Identifier:
+                return (new Variable(token), idx+1, true);
             default:
                 LogError(tokens[idx].Line, "Expected expression.");
                 return (new Literal(null), -1, false);
@@ -236,10 +270,13 @@ public record Binary(Expr left, Token Operator, Expr right) : Expr;
 public record Grouping(Expr expr): Expr;
 public record Literal(object? value): Expr;
 public record Unary(Token Operator, Expr right): Expr;
+public record Variable(Token name): Expr;
 
 
 public abstract record Stmt
 {
     public record Expression(Expr expression) : Stmt;
     public record Print(Expr expression) : Stmt;
+
+    public record Var(String name, Expr? initializer): Stmt;
 }

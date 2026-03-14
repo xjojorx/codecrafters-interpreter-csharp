@@ -41,6 +41,10 @@ public struct Token
             "while"  => TokenType.While,
             _ => TokenType.Identifier
         };
+        if (res.Type == TokenType.Identifier)
+        {
+            res.Literal = res.Lexeme;
+        }
         return res;
     }
 
