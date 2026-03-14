@@ -75,7 +75,7 @@ public static class Parser
         {
             var oper = nextToken;
 
-            (var right, nextIdx, ok) = ParseComparison()(tokens, nextIdx + 1);
+            (var right, nextIdx, ok) = ParseComparison(tokens, nextIdx + 1);
             if (!ok) return (new Literal(null), -1, false);
             
             expr = new Binary(expr, oper, right);
