@@ -1,4 +1,5 @@
-﻿using System.Net.Security;
+﻿using System.Diagnostics;
+using System.Net.Security;
 using System.Security.AccessControl;
 using System.Text;
 
@@ -40,6 +41,8 @@ public static class Parser
                 return ParseVar(tokens, idx);
             case TokenType.Fun:
                 return ParseFun(tokens, idx+1, "function");
+            case TokenType.Return:
+                return ParseReturn(tokens, idx);
             case TokenType.LeftBrace:
                 return ParseBlock(tokens, idx + 1);
             case TokenType.If:
@@ -169,6 +172,28 @@ public static class Parser
 
         return (new Stmt.Fun(name, args, body), next, true);
 
+    }
+
+    private static (Stmt, int, bool) ParseReturn(ReadOnlySpan<Token> tokens, int idx)
+    {
+        Token keyword = tokens[idx];
+        Debug.Assert(keyword.Type == TokenType.Return ,"Parse return expect idx to match the return keyword");
+
+        int next = idx + 1;
+        bool ok = true;
+
+        Expr val = Literal.Nil;
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            (val, next, ok) = ParseExpression(tokens, next);
+        }
+
+        if (tokens[next].Type != TokenType.Semicolon)
+        {
+            LogError(tokens[next].Line, "Expect ';' after return value.");
+        }
+
+        return (new Stmt.Return(val), next+1, ok);
     }
 
     private static (Stmt.Block, int, bool) ParseBlock(ReadOnlySpan<Token> tokens, int idx)
@@ -652,4 +677,5 @@ public abstract record Stmt
     public record If(Expr condition, Stmt then, Stmt? elseBranch) : Stmt;
 
     public record While(Expr condition, Stmt body) : Stmt;
+    public record Return(Expr expression): Stmt;
 }

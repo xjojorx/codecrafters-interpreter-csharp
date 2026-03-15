@@ -11,8 +11,8 @@ public static class Interpreter
         var globalEnv = InitGlobalEnvironment();
         foreach (var stmt in program)
         {
-            bool ok = Execute(stmt, globalEnv);
-            if (!ok)
+            var (_, ok) = Execute(stmt, globalEnv);
+            if (ok == LoxResult.Fail)
             {
                 return 70;
             }
@@ -21,52 +21,56 @@ public static class Interpreter
         return 0;
     }
 
-    public static bool Execute(Stmt stmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) Execute(Stmt stmt, LoxEnvironment environment)
     {
-        LoxValue ret;
-        bool ok = true;
+        LoxValue ret = LoxValue.Nil;
+        LoxResult ok = LoxResult.Ok;
         switch (stmt)
         {
             case Stmt.Print print:
                 (ret, ok) = Evaluate(print.expression, environment);
-                if(ok) Console.WriteLine(ret);
+                if(ok != LoxResult.Fail) Console.WriteLine(ret);
                 break;
             case Stmt.Var varStmt:
-                (_, ok) = ExecuteVar(varStmt, environment);
+                (ret, ok) = ExecuteVar(varStmt, environment);
                 break;
             case Stmt.Fun fun:
-                (_, ok) = ExecuteFun(fun, environment);
+                (ret, ok) = ExecuteFun(fun, environment);
                 break;
             case Stmt.Block blockStmt:
-                (_, ok) = ExecuteBlock(blockStmt, environment);
+                (ret, ok) = ExecuteBlock(blockStmt, environment);
                 break;
             case Stmt.If ifStmt:
-                (_, ok) = ExecuteIf(ifStmt, environment);
+                (ret, ok) = ExecuteIf(ifStmt, environment);
                 break;
             case Stmt.While whileStmt:
-                (_, ok) = ExecuteWhile(whileStmt, environment);
+                (ret, ok) = ExecuteWhile(whileStmt, environment);
                 break;
             case Stmt.Expression expr:
-                (_, ok) = Evaluate(expr.expression, environment);
+                (ret, ok) = Evaluate(expr.expression, environment);
+                break;
+            case Stmt.Return retStmt:
+                (ret, ok) = Evaluate(retStmt.expression, environment);
+                if (ok == LoxResult.Ok) ok = LoxResult.Return;
                 break;
         }
 
-        return ok;
+        return (ret, ok);
     }
 
-    public static (LoxValue, bool) ExecuteVar(Stmt.Var varStmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteVar(Stmt.Var varStmt, LoxEnvironment environment)
     {
         var value = LoxValue.Nil;
         if (varStmt.initializer is not null)
         {
             (value, var ok) = Evaluate(varStmt.initializer, environment);
-            if (!ok) return (LoxValue.Nil, false);
+            if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         }
         environment.Define(varStmt.name, value);
-        return (value, true);
+        return (value, LoxResult.Ok);
     }
 
-    public static (LoxValue, bool) ExecuteFun(Stmt.Fun fun, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteFun(Stmt.Fun fun, LoxEnvironment environment)
     {
         
         string funName = fun.name.Lexeme;
@@ -82,172 +86,189 @@ public static class Interpreter
                 }
                 
                 //execute the body with that environment
-                return ExecuteBlock(fun.body, funEnv);
+                var (funRes, ok) = ExecuteBlock(fun.body, funEnv);
+                //function block returning can only end the block itself
+                if (ok == LoxResult.Return) ok = LoxResult.Ok;
+                return (funRes, ok);
             }, fun.args.Count);
 
         
         environment.Define(funName, call);
-        return (call, true);
+        return (call, LoxResult.Ok);
 
     }
     
-    public static (LoxValue, bool) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment)
     {
         var localEnv = new LoxEnvironment(environment);
-        LoxValue ret = LoxValue.Nil;
-        bool ok = true;
         foreach (var stmt in blockSmt.statements)
         {
-            ok = Execute(stmt, localEnv);
-            if (!ok) break;
+            var (ret, ok) = Execute(stmt, localEnv);
+            if (ok == LoxResult.Fail)
+            {
+                return (LoxValue.Nil, LoxResult.Fail);
+            }
+            //if it was a return, end the block and return that value
+            if (stmt is Stmt.Return || ok == LoxResult.Return)
+            {
+                return (ret, LoxResult.Return);
+            }
         }
 
-        return (ret, ok);
+        //the block ended without a return statement -> return nil
+        return (LoxValue.Nil, LoxResult.Ok);
     }
     
-    public static (LoxValue, bool) ExecuteIf(Stmt.If ifSmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteIf(Stmt.If ifSmt, LoxEnvironment environment)
     {
         var (cond, ok) = Evaluate(ifSmt.condition, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
+        
         if (cond.AsBool())
         {
-            ok = Execute(ifSmt.then, environment);
+            return Execute(ifSmt.then, environment);
+        }
+        else if (ifSmt.elseBranch is not null)
+        {
+            return Execute(ifSmt.elseBranch!, environment);
         }
         else
         {
-            ok = Execute(ifSmt.elseBranch!, environment);
+            return (LoxValue.Nil, LoxResult.Ok);
         }
-
-        return (LoxValue.Nil, ok);
     }
     
-    public static (LoxValue, bool) ExecuteWhile(Stmt.While whileStmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteWhile(Stmt.While whileStmt, LoxEnvironment environment)
     {
         var (cond, ok) = Evaluate(whileStmt.condition, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         while (cond.AsBool())
         {
-            ok = Execute(whileStmt.body, environment);
-            if (!ok) return (LoxValue.Nil, false);
+            (var ret, ok) = Execute(whileStmt.body, environment);
+            if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
+            if (ok == LoxResult.Return) return (ret, LoxResult.Return);
             
             (cond, ok) = Evaluate(whileStmt.condition, environment);
-            if (!ok) return (LoxValue.Nil, false);
+            if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         }
 
-        return (LoxValue.Nil, true);
+        return (LoxValue.Nil, LoxResult.Ok);
     }
     
-    public static (LoxValue, bool) Evaluate(Expr expression, LoxEnvironment environment) => expression switch
+    public static (LoxValue, LoxResult) Evaluate(Expr expression, LoxEnvironment environment) => expression switch
     {
         Variable varExp => EvaluateVariableAccess(varExp, environment),
         Assign assignExp => EvaluateAssign(assignExp, environment),
         Logical logical => EvaluateLogical(logical, environment),
         Call call => EvaluateCall(call, environment),
         
-        Literal lit => (LoxValue.FromValue(lit.value), true),
+        Literal lit => (LoxValue.FromValue(lit.value), LoxResult.Ok),
         Grouping { expr: var expr } => Evaluate(expr, environment),
         Unary un => EvaluateUnary(un.Operator, un.right, environment),
         Binary bin => EvaluateBinary(bin.left, bin.Operator, bin.right, environment),
         _ => throw new ArgumentOutOfRangeException(nameof(expression), expression, null)
     };
-    private static (LoxValue, bool) EvaluateVariableAccess(Variable expr, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateVariableAccess(Variable expr, LoxEnvironment environment)
     {
         var ok = environment.TryGet(expr.name, out var val);
         if (!ok)
         {
             LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
+            return (LoxValue.Nil, LoxResult.Fail);
         }
-        return (val, ok);
+        return (val, LoxResult.Ok);
     }
 
-    private static (LoxValue, bool) EvaluateAssign(Assign expr, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateAssign(Assign expr, LoxEnvironment environment)
     {
         var (val, ok) = Evaluate(expr.value, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         
         ok = environment.Assign(expr.name, val);
         return (val, ok);
     }
 
-    private static (LoxValue, bool) EvaluateLogical(Logical logical, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateLogical(Logical logical, LoxEnvironment environment)
     {
         var (left, ok) = Evaluate(logical.left, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         if (left.AsBool())
         {
             if (logical.Operator.Type == TokenType.Or)
             {
-                return (left, true);
+                return (left, LoxResult.Ok);
             }
         }
         else
         {
             if (logical.Operator.Type == TokenType.And)
             {
-                return (left, true);
+                return (left, LoxResult.Ok);
             }
         }
         return Evaluate(logical.right, environment);
     }
 
-    private static (LoxValue, bool) EvaluateCall(Call call, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateCall(Call call, LoxEnvironment environment)
     {
         var (callee, ok) = Evaluate(call.callee, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         if (!callee.IsCallable())
         {
             LogError(call.paren.Line, "Can only call functions and classes.");
-            return  (LoxValue.Nil, false);
+            return  (LoxValue.Nil, LoxResult.Fail);
         }
 
         LoxCall loxCall = callee.AsCall();
         if (call.arguments.Count != loxCall.Arity)
         {
             LogError(call.paren.Line, $"Expected {loxCall.Arity} arguments but got {call.arguments.Count}.");
-            return  (LoxValue.Nil, false);
+            return  (LoxValue.Nil, LoxResult.Fail);
         }
 
         List<LoxValue> args = new List<LoxValue>(capacity: call.arguments.Count);
         foreach (var callArg in call.arguments)
         {
             (var arg, ok) = Evaluate(callArg, environment);
-            if (!ok) return (LoxValue.Nil, false);
+            if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
             args.Add(arg);
         }
 
-        return loxCall.Call(args);
+        // Console.WriteLine($"call '{loxCall.Name}', with args ({string.Join(',', args)})");
+        var (res, ret) = loxCall.Call(args);
+        return (res, ret);
     }
     
-    private static (LoxValue, bool) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment)
     {
         var (val, ok) = Evaluate(right, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         switch (oper.Type)
         {
             case TokenType.Bang:
-                return (!val.AsBool(), true);
+                return (!val.AsBool(), LoxResult.Ok);
             case TokenType.Minus:
                 if (val.Type != LoxType.Number)
                 {
                     LogError(oper.Line, "Operand must be a number.");
-                    return (LoxValue.Nil, false);
+                    return (LoxValue.Nil, LoxResult.Fail);
                 }
-                return (-val.AsDouble(), true);
+                return (-val.AsDouble(), LoxResult.Ok);
             default:
-                return (LoxValue.Nil, false);
+                return (LoxValue.Nil, LoxResult.Fail);
         }
     }
 
-    private static (LoxValue, bool) EvaluateBinary(Expr left, Token oper, Expr right, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateBinary(Expr left, Token oper, Expr right, LoxEnvironment environment)
     {
         var (v1, ok) = Evaluate(left, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         
         (var v2, ok) = Evaluate(right, environment);
-        if (!ok) return (LoxValue.Nil, false);
+        if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         return oper.Type switch
         {
@@ -266,116 +287,116 @@ public static class Interpreter
     }
 
 
-    private static (LoxValue, bool) Addition(LoxValue v1, LoxValue v2, int line )
+    private static (LoxValue, LoxResult) Addition(LoxValue v1, LoxValue v2, int line )
     {
         if (v1.Type == LoxType.Number && v2.Type == LoxType.Number)
         {
-            return (v1.AsDouble() + v2.AsDouble(), true);
+            return (v1.AsDouble() + v2.AsDouble(), LoxResult.Ok);
         }
         if (v1.Type == LoxType.String && v2.Type == LoxType.String)
         {
-            return (v1.AsString() + v2.AsString(), true);
+            return (v1.AsString() + v2.AsString(), LoxResult.Ok);
         }
         LogError(line, "Operands must be two numbers or two strings.");
-        return (LoxValue.Nil, false);
+        return (LoxValue.Nil, LoxResult.Fail);
     }
-    private static (LoxValue, bool) Subtraction(LoxValue v1, LoxValue v2, int line)
+    private static (LoxValue, LoxResult) Subtraction(LoxValue v1, LoxValue v2, int line)
     {
         if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
         {
             LogError(line, "Operands must be numbers.");
-            return (0, false);
+            return (0, LoxResult.Fail);
         }
 
-        return (v1.AsDouble() - v2.AsDouble(), true);
+        return (v1.AsDouble() - v2.AsDouble(), LoxResult.Ok);
     }
-    private static (LoxValue, bool) Multiplication(LoxValue v1, LoxValue v2, int line)
+    private static (LoxValue, LoxResult) Multiplication(LoxValue v1, LoxValue v2, int line)
     {
         if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
         {
             LogError(line, "Operands must be numbers.");
-            return (0, false);
+            return (0, LoxResult.Fail);
         }
 
-        return (v1.AsDouble() * v2.AsDouble(), true);
+        return (v1.AsDouble() * v2.AsDouble(), LoxResult.Ok);
     }
-    private static (LoxValue, bool) Division(LoxValue v1, LoxValue v2, int line)
+    private static (LoxValue, LoxResult) Division(LoxValue v1, LoxValue v2, int line)
     {
         if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
         {
             LogError(line, "Operands must be numbers.");
-            return (0, false);
+            return (0, LoxResult.Fail);
         }
 
         if (v2.AsDouble() == 0)
         {
-            return (double.NaN, true);
+            return (double.NaN, LoxResult.Ok);
         }
 
-        return (v1.AsDouble() / v2.AsDouble(), true);
+        return (v1.AsDouble() / v2.AsDouble(), LoxResult.Ok);
     }
 
     private enum CompareResult : byte { Lt, Eq, Gt }
 
-    private static (CompareResult, bool) Compare(LoxValue v1, LoxValue v2, int line)
+    private static (CompareResult, LoxResult) Compare(LoxValue v1, LoxValue v2, int line)
     {
         if (v1.Type != LoxType.Number || v2.Type != LoxType.Number)
         {
             LogError(line, "Operands must be numbers.");
-            return (0, false);
+            return (0, LoxResult.Fail);
         }
 
         var d1 = v1.AsDouble();
         var d2 = v2.AsDouble();
         return (d1 - d2) switch
         {
-            > 0 => (CompareResult.Gt, true),
-            < 0 => (CompareResult.Lt, true),
-            0 => (CompareResult.Eq, true),
-            double.NaN => (0, false),
+            > 0 => (CompareResult.Gt, LoxResult.Ok),
+            < 0 => (CompareResult.Lt, LoxResult.Ok),
+            0 => (CompareResult.Eq, LoxResult.Ok),
+            double.NaN => (0, LoxResult.Ok),
         };
         
     }
-    private static (bool, bool) Equal(LoxValue v1, LoxValue v2, int line)
+    private static (bool, LoxResult) Equal(LoxValue v1, LoxValue v2, int line)
     {
         return (v1.Type, v2.Type) switch
         {
-            var (a, b) when a != b => (false, true), //different types are not equal
-            (LoxType.Number, LoxType.Number) => (v1.AsDouble() == v2.AsDouble(), true),
-            (LoxType.Nil, LoxType.Nil) => (true, true),
-            (LoxType.Boolean, LoxType.Boolean) => (v1.AsBool() == v2.AsBool(), true),
-            (LoxType.String, LoxType.String) => (v1.AsString() == v2.AsString(), true),
-            _ => (false, false)
+            var (a, b) when a != b => (false, LoxResult.Ok), //different types are not equal
+            (LoxType.Number, LoxType.Number) => (v1.AsDouble() == v2.AsDouble(), LoxResult.Ok),
+            (LoxType.Nil, LoxType.Nil) => (true, LoxResult.Ok),
+            (LoxType.Boolean, LoxType.Boolean) => (v1.AsBool() == v2.AsBool(), LoxResult.Ok),
+            (LoxType.String, LoxType.String) => (v1.AsString() == v2.AsString(), LoxResult.Ok),
+            _ => (false, LoxResult.Fail)
         };
     }
-    private static (bool, bool) NotEqual(LoxValue v1, LoxValue v2, int line)
+    private static (bool, LoxResult) NotEqual(LoxValue v1, LoxValue v2, int line)
     {
         var (cmp, ok) = Equal(v1, v2, line);
-        if (!ok) return (false, false);
-        return (!cmp, true);
+        if (ok == LoxResult.Fail) return (false, LoxResult.Fail);
+        return (!cmp, LoxResult.Ok);
     }
-    private static (bool, bool) Greater(LoxValue v1, LoxValue v2, int line)
+    private static (bool, LoxResult) Greater(LoxValue v1, LoxValue v2, int line)
     {
         var (cmp, ok) = Compare(v1, v2, line);
-        if (!ok) return (false, false);
-        return (cmp == CompareResult.Gt, true);
+        if (ok == LoxResult.Fail) return (false, LoxResult.Fail);
+        return (cmp == CompareResult.Gt, LoxResult.Ok);
     }
-    private static (bool, bool) GreaterEqual(LoxValue v1, LoxValue v2, int line)
+    private static (bool, LoxResult) GreaterEqual(LoxValue v1, LoxValue v2, int line)
     {
         var (cmp, ok) = Compare(v1, v2, line);
-        if (!ok) return (false, false);
-        return (cmp == CompareResult.Eq ||cmp == CompareResult.Gt, true);
+        if (ok == LoxResult.Fail) return (false, LoxResult.Fail);
+        return (cmp == CompareResult.Eq ||cmp == CompareResult.Gt, LoxResult.Ok);
     }
-    private static (bool, bool) Less(LoxValue v1, LoxValue v2, int line) {
+    private static (bool, LoxResult) Less(LoxValue v1, LoxValue v2, int line) {
         var (cmp, ok) = Compare(v1, v2, line);
-        if (!ok) return (false, false);
-        return (cmp == CompareResult.Lt, true);
+        if (ok == LoxResult.Fail) return (false, LoxResult.Fail);
+        return (cmp == CompareResult.Lt, LoxResult.Ok);
     }
-    private static (bool, bool) LessEqual(LoxValue v1, LoxValue v2, int line)
+    private static (bool, LoxResult) LessEqual(LoxValue v1, LoxValue v2, int line)
     {
         var (cmp, ok) = Compare(v1, v2, line);
-        if (!ok) return (false, false);
-        return (cmp == CompareResult.Eq ||cmp == CompareResult.Lt, true);
+        if (ok == LoxResult.Fail) return (false, LoxResult.Fail);
+        return (cmp == CompareResult.Eq ||cmp == CompareResult.Lt, LoxResult.Ok);
     }
     
     
@@ -397,7 +418,7 @@ public static class Interpreter
     {
         env.Define("clock", new LoxCall(
             "<native fn>", 
-            (_) => (DateTimeOffset.Now.ToUnixTimeSeconds(), true),
+            (_) => (DateTimeOffset.Now.ToUnixTimeSeconds(), LoxResult.Ok),
             0));
         
     }
@@ -484,16 +505,16 @@ public class LoxValue
 public class LoxCall
 {
     public string Name { get; set; }
-    public Func<List<LoxValue>, (LoxValue, bool)> Call { get; set; }
+    public Func<List<LoxValue>, (LoxValue, LoxResult)> Call { get; set; }
     public int Arity { get; set; }
 
-    public LoxCall(string name, Func<List<LoxValue>, (LoxValue, bool)> fun, int arity)
+    public LoxCall(string name, Func<List<LoxValue>, (LoxValue, LoxResult)> fun, int arity)
     {
         Name = name;
         Arity = arity;
         Call = fun;
     }
-    public LoxCall(string name, Func<List<LoxValue>, bool> fun, int arity)
+    public LoxCall(string name, Func<List<LoxValue>, LoxResult> fun, int arity)
     {
         Name = name;
         Arity = arity;
@@ -554,20 +575,20 @@ public class LoxEnvironment
         return false;
     }
 
-    public bool Assign(Token token, LoxValue value)
+    public LoxResult Assign(Token token, LoxValue value)
     {
         if (token.Type != TokenType.Identifier)
         {
-            return false;
+            return LoxResult.Fail;
         }
         return Assign(token.Lexeme, value);
     }
-    public bool Assign(string name, LoxValue value)
+    public LoxResult Assign(string name, LoxValue value)
     {
         if (_memory.ContainsKey(name))
         {
             _memory[name] = value;
-            return true;
+            return LoxResult.Ok;
         }
 
         if (_parent is not null)
@@ -575,6 +596,14 @@ public class LoxEnvironment
             return _parent.Assign(name, value);
         }
 
-        return false;
+        return LoxResult.Fail;
     }
+}
+
+[Flags]
+public enum LoxResult: byte
+{
+    Fail,
+    Ok,
+    Return,
 }

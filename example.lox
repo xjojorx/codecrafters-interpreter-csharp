@@ -1,2 +1,4 @@
-﻿fun time(a) { clock(); print a;}
-print time(5);
+﻿fun f8(a, b, c, d, e, f, g, h) {
+  print a - b + c * d + e - f + g - h;
+}
+f8(43, 43, 43, 43, 43, 43, 43, 43);

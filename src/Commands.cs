@@ -70,8 +70,8 @@ public static class Commands
             Environment.Exit(65);
         }
 
-        (var res, ok) = Interpreter.Evaluate(exp, new LoxEnvironment());
-        if(!ok)
+        var (res, lRes) = Interpreter.Evaluate(exp, new LoxEnvironment());
+        if(lRes == LoxResult.Fail)
         {
             Environment.Exit(70);
         }
