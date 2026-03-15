@@ -8,6 +8,8 @@ using LoxProgram = List<Stmt>;
 
 public static class Parser
 {
+    private const int MaxArguments = 255;
+    
     public static (LoxProgram, bool) Parse(ReadOnlySpan<Token> tokens)
     {
         List<Stmt> statements = new(capacity: 1024);
@@ -428,8 +430,68 @@ public static class Parser
             return (new Unary(token, expr), nextIdx, true);
         }
 
-        return ParsePrimary(tokens, idx);
+        return ParseCall(tokens, idx);
     }
+
+    private static (Expr, int, bool) ParseCall(ReadOnlySpan<Token> tokens, int idx)
+    {
+        var (expr, next, ok) = ParsePrimary(tokens, idx);
+        if (!ok) return (Literal.Nil, -1, false);
+
+        while (true)
+        {
+            if (tokens[next].Type != TokenType.LeftParen)
+            {
+                break;
+            }
+
+            (expr, next, ok) = FinishCall(tokens, next + 1, expr);
+            if (!ok) return (Literal.Nil, -1, false);
+        }
+
+        return (expr, next, true);
+    }
+
+    private static (Expr, int, bool) FinishCall(ReadOnlySpan<Token> tokens, int idx, Expr callee)
+    {
+        List<Expr> arguments = new List<Expr>();
+        int next = idx;
+        bool ok;
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            bool hasNext;
+            do
+            {
+                hasNext = false;
+                (var arg, next, ok) = ParseExpression(tokens, next);
+                if (!ok) return (Literal.Nil, -1, false);
+                
+                arguments.Add(arg);
+                if (tokens[next].Type == TokenType.Comma)
+                {
+                    hasNext = true;
+                    next++;
+                    
+                    if (arguments.Count == MaxArguments)
+                    {
+                        LogError(tokens[next].Line, $"Can't have more than {MaxArguments} arguments.");
+                        // return (Literal.Nil, -1, false);
+                    }
+                }
+            } while (hasNext);
+        }
+        //check )
+        Token paren = tokens[next];
+        if (paren.Type != TokenType.RightParen)
+        {
+            LogError(paren.Line, "Expect ') after arguments");
+            return (Literal.Nil, -1, false);
+        }
+
+        return (new Call(callee, paren, arguments), next+1, true);
+    }
+    
+    
     private static (Expr, int, bool) ParsePrimary(ReadOnlySpan<Token> tokens, int idx)
     {
         var token = tokens[idx];
@@ -502,6 +564,7 @@ public record Literal(object? value): Expr
 public record Unary(Token Operator, Expr right): Expr;
 public record Variable(Token name): Expr;
 public record Assign(Token name, Expr value): Expr;
+public record Call(Expr callee, Token paren, List<Expr> arguments) : Expr;
 
 
 public abstract record Stmt

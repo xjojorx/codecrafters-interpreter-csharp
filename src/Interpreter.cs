@@ -8,7 +8,7 @@ public static class Interpreter
 {
     public static int Interpret(LoxProgram program)
     {
-        var globalEnv = new LoxEnvironment();
+        var globalEnv = InitGlobalEnvironment();
         foreach (var stmt in program)
         {
             bool ok = Execute(stmt, globalEnv);
@@ -114,6 +114,8 @@ public static class Interpreter
         Variable varExp => EvaluateVariableAccess(varExp, environment),
         Assign assignExp => EvaluateAssign(assignExp, environment),
         Logical logical => EvaluateLogical(logical, environment),
+        Call call => EvaluateCall(call, environment),
+        
         Literal lit => (LoxValue.FromValue(lit.value), true),
         Grouping { expr: var expr } => Evaluate(expr, environment),
         Unary un => EvaluateUnary(un.Operator, un.right, environment),
@@ -159,6 +161,35 @@ public static class Interpreter
             }
         }
         return Evaluate(logical.right, environment);
+    }
+
+    private static (LoxValue, bool) EvaluateCall(Call call, LoxEnvironment environment)
+    {
+        var (callee, ok) = Evaluate(call.callee, environment);
+        if (!ok) return (LoxValue.Nil, false);
+
+        if (!callee.IsCallable())
+        {
+            LogError(call.paren.Line, "Can only call functions and classes.");
+            return  (LoxValue.Nil, false);
+        }
+
+        LoxCall loxCall = callee.AsCall();
+        if (call.arguments.Count != loxCall.Arity)
+        {
+            LogError(call.paren.Line, $"Expected {loxCall.Arity} arguments but got {call.arguments.Count}.");
+            return  (LoxValue.Nil, false);
+        }
+
+        List<LoxValue> args = new List<LoxValue>(capacity: call.arguments.Count);
+        foreach (var callArg in call.arguments)
+        {
+            (var arg, ok) = Evaluate(callArg, environment);
+            if (!ok) return (LoxValue.Nil, false);
+            args.Add(arg);
+        }
+
+        return loxCall.Call(args);
     }
     
     private static (LoxValue, bool) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment)
@@ -324,6 +355,24 @@ public static class Interpreter
     {
         Console.Error.WriteLine($"{msg}\n[line {line}]");
     }
+
+    private static LoxEnvironment InitGlobalEnvironment()
+    {
+        LoxEnvironment env = new();
+
+        LoadNativeFunctions(env);
+
+        return env;
+    }
+
+    private static void LoadNativeFunctions(LoxEnvironment env)
+    {
+        env.Define("clock", new LoxCall(
+            "<native fn>", 
+            (_) => (DateTimeOffset.Now.ToUnixTimeSeconds(), true),
+            0));
+        
+    }
 }
 
 public class LoxValue
@@ -346,12 +395,14 @@ public class LoxValue
         int => new(LoxType.Number, value),
         string => new(LoxType.String, value),
         bool => new(LoxType.Boolean, value),
+        LoxCall => new(LoxType.Function, value),
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, null)
     };
 
     public static implicit operator LoxValue(double val) => FromValue(val);
     public static implicit operator LoxValue(string val) => FromValue(val);
     public static implicit operator LoxValue(bool val) => FromValue(val);
+    public static implicit operator LoxValue(LoxCall val) => FromValue(val);
 
     public double AsDouble()
     {
@@ -370,6 +421,16 @@ public class LoxValue
         if(Type == LoxType.Boolean) return (bool)Value!;
         return Value is not null;
     }
+    
+    public LoxCall AsCall()
+    {
+        if (Type == LoxType.Function)
+        {
+            return (LoxCall)Value!;
+        }
+
+        throw new Exception("Not a call");
+    }
 
     public override string ToString()
     {
@@ -379,7 +440,38 @@ public class LoxValue
             LoxType.Boolean => AsBool() ? "true" : "false",
             LoxType.Number => $"{AsDouble()}",
             LoxType.String => AsString(),
+            LoxType.Function => ((LoxCall)Value!).Name,
             _ => throw new ArgumentOutOfRangeException()
+        };
+    }
+
+    public bool IsCallable()
+    {
+        //classes will be callable too
+        return Type == LoxType.Function;
+    }
+
+}
+
+public class LoxCall
+{
+    public string Name { get; set; }
+    public Func<List<LoxValue>, (LoxValue, bool)> Call { get; set; }
+    public int Arity { get; set; }
+
+    public LoxCall(string name, Func<List<LoxValue>, (LoxValue, bool)> fun, int arity)
+    {
+        Name = name;
+        Arity = arity;
+        Call = fun;
+    }
+    public LoxCall(string name, Func<List<LoxValue>, bool> fun, int arity)
+    {
+        Name = name;
+        Arity = arity;
+        Call = (args) => { 
+            var ok = fun(args);
+            return (LoxValue.Nil, ok);
         };
     }
 
@@ -387,7 +479,7 @@ public class LoxValue
 
 public enum LoxType : byte
 {
-    Nil, Boolean, Number, String
+    Nil, Boolean, Number, String, Function,
 }
 
 public class LoxEnvironment
