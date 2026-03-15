@@ -1,1 +1,2 @@
-﻿print clock;
+﻿fun time(a) { clock(); print a;}
+print time(5);

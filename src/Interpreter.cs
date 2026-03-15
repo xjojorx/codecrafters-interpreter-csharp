@@ -34,6 +34,9 @@ public static class Interpreter
             case Stmt.Var varStmt:
                 (_, ok) = ExecuteVar(varStmt, environment);
                 break;
+            case Stmt.Fun fun:
+                (_, ok) = ExecuteFun(fun, environment);
+                break;
             case Stmt.Block blockStmt:
                 (_, ok) = ExecuteBlock(blockStmt, environment);
                 break;
@@ -61,6 +64,31 @@ public static class Interpreter
         }
         environment.Define(varStmt.name, value);
         return (value, true);
+    }
+
+    public static (LoxValue, bool) ExecuteFun(Stmt.Fun fun, LoxEnvironment environment)
+    {
+        
+        string funName = fun.name.Lexeme;
+        var call = new LoxCall(
+            $"<fn {funName}>",
+            (args) => {
+                //define arguments in a function-local environment, child of the current environment (presumably global, but it will always be the enclosing one)
+                //if we used the environment from a call argument, we would run within the caller's scope, instead of the funcion's enclosing scope
+                var funEnv = new LoxEnvironment(environment);
+                foreach (var (i, funArg) in fun.args.Index())
+                {
+                    funEnv.Define(funArg.Lexeme, args[i]);
+                }
+                
+                //execute the body with that environment
+                return ExecuteBlock(fun.body, funEnv);
+            }, fun.args.Count);
+
+        
+        environment.Define(funName, call);
+        return (call, true);
+
     }
     
     public static (LoxValue, bool) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment)

@@ -38,6 +38,8 @@ public static class Parser
                 return (stmt, nextIdx, ok);
             case TokenType.Var:
                 return ParseVar(tokens, idx);
+            case TokenType.Fun:
+                return ParseFun(tokens, idx+1, "function");
             case TokenType.LeftBrace:
                 return ParseBlock(tokens, idx + 1);
             case TokenType.If:
@@ -96,6 +98,76 @@ public static class Parser
         }
 
         return (new Stmt.Var(name, initializer), next + 1, true);
+
+    }
+
+    private static (Stmt, int, bool) ParseFun(ReadOnlySpan<Token> tokens, int idx, string kind)
+    {
+        if (tokens[idx].Type != TokenType.Identifier)
+        {
+            LogError(tokens[idx].Line, $"Expect {kind} name.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        var name = tokens[idx];
+        
+        int next = idx + 1;
+        if (tokens[next].Type != TokenType.LeftParen)
+        {
+            LogError(tokens[idx].Line, $"Expect '(' after {kind} name.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+
+        next++;
+        
+        bool ok = true;
+        List<Token> args = new List<Token>();
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            bool hasNext;
+            do
+            {
+                hasNext = false;
+                if (tokens[next].Type != TokenType.Identifier)
+                {
+                    return (new Stmt.Expression(Literal.Nil), -1, false);
+                }
+                
+                args.Add(tokens[next]);
+                next++;
+                
+                if (tokens[next].Type == TokenType.Comma)
+                {
+                    hasNext = true;
+                    next++;
+                    
+                    if (args.Count == MaxArguments)
+                    {
+                        LogError(tokens[next].Line, $"Can't have more than {MaxArguments} arguments.");
+                        // return (new Stmt.Expression(Literal.Nil), -1, false);
+                    }
+                }
+            } while (hasNext);
+        }
+
+        if (tokens[next].Type != TokenType.RightParen)
+        {
+            LogError(tokens[next].Line, "Expect ')' after parameters.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+        next++;
+        
+        if (tokens[next].Type != TokenType.LeftBrace)
+        {
+            LogError(tokens[next].Line, $"Expect '{{' before {kind} body.");
+            return (new Stmt.Expression(Literal.Nil), -1, false);
+        }
+        next++;
+
+        (var body, next, ok) = ParseBlock(tokens, next);
+        if (!ok) return (new Stmt.Expression(Literal.Nil), -1, false);
+
+        return (new Stmt.Fun(name, args, body), next, true);
 
     }
 
@@ -573,6 +645,7 @@ public abstract record Stmt
     public record Print(Expr expression) : Stmt;
 
     public record Var(String name, Expr? initializer): Stmt;
+    public record Fun(Token name, List<Token> args, Block body): Stmt;
 
     public record Block(List<Stmt> statements) : Stmt;
 
