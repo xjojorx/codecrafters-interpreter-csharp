@@ -1,6 +1,5 @@
-﻿var baz = "after";
-var baz = "before";
-// Using a previously declared variable's value to
-// initialize a new variable should work
-var baz = baz;
-print baz;
+﻿fun foo(a) {
+  // Attempting to declare a variable with same
+  // name as parameter
+  var a; // expect compile error
+}

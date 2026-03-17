@@ -90,7 +90,7 @@ public static class Resolver
             ok &= Declare(arg, scopes, table, currFun);
             ok &= Define(arg, scopes, table, currFun);
         }
-        ok &= Resolve(stmt.body, scopes, table, currFun);
+        ok &= Resolve(stmt.body.statements, scopes, table, currFun);
         scopes.Pop();
 
         return ok;
