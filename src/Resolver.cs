@@ -45,7 +45,6 @@ public static class Resolver
         Stmt.Expression exp => ResolveExpr(exp.expression, scopes, table, currFun),
         Stmt.If stmt => ResolveIf(stmt, scopes, table, currFun),
         Stmt.Print stmt => ResolveExpr(stmt.expression, scopes, table, currFun),
-        Stmt.Return {expression: not null} ret => ResolveExpr(ret.expression, scopes, table, currFun),
         Stmt.While stmt => ResolveWhile(stmt, scopes, table, currFun),
         Stmt.Return ret => ResolveReturn(ret, scopes, table, currFun),
 
@@ -118,7 +117,7 @@ public static class Resolver
             LogError(stmt.keyword.Line, "Can't return from top-level code.");
             return ResolutionResult.Fail;
         }
-        return ResolutionResult.Ok;
+        return ResolveExpr(stmt.expression, scopes, table, currFun);
     }
 
 
