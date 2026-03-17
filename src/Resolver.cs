@@ -17,7 +17,7 @@ public static class Resolver
         //NOTE: The book does not include the global scope in the stack, since the global environment is separate from the general environment tree. 
         // In this implementation I am not making it a special case for simplicity since there does not seem to be a reason not to, so variables have to be included in the jump table.
         var globalEnv = Interpreter.InitGlobalEnvironment();
-        LoxScope scope = globalEnv.ListDefinitions().ToDictionary(k => k, v => true);
+        LoxScope scope = globalEnv.ListDefinitions().ToDictionary(k => k, _ => true);
         scopes.Push(scope);
 
         var ok = Resolve(statements, scopes, table, currentFun);
@@ -85,6 +85,8 @@ public static class Resolver
     private static ResolutionResult ResolveFunction(Stmt.Fun stmt, Stack<LoxScope> scopes, DistanceTable table, FunctionType currFun) {
         var ok = ResolutionResult.Ok;
 
+        var enclosing = currFun;
+        currFun = FunctionType.Function;
         scopes.Push(new());
         foreach(var arg in stmt.args) {
             ok &= Declare(arg, scopes, table, currFun);
@@ -92,6 +94,7 @@ public static class Resolver
         }
         ok &= Resolve(stmt.body.statements, scopes, table, currFun);
         scopes.Pop();
+        currFun = enclosing;
 
         return ok;
     }

@@ -87,7 +87,7 @@ public static class Interpreter
                 }
                 
                 //execute the body with that environment
-                var (funRes, ok) = ExecuteBlock(fun.body, funEnv, table);
+                var (funRes, ok) = ExecuteBlockBody(fun.body.statements, funEnv, table);
                 //function block returning can only end the block itself
                 if (ok == LoxResult.Return) ok = LoxResult.Ok;
                 return (funRes, ok);
@@ -102,9 +102,14 @@ public static class Interpreter
     public static (LoxValue, LoxResult) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment, DistanceTable table)
     {
         var localEnv = new LoxEnvironment(environment);
-        foreach (var stmt in blockSmt.statements)
+        return ExecuteBlockBody(blockSmt.statements, localEnv, table);
+    }
+
+    public static (LoxValue, LoxResult) ExecuteBlockBody(List<Stmt> statements, LoxEnvironment environment, DistanceTable table)
+    {
+        foreach (var stmt in statements)
         {
-            var (ret, ok) = Execute(stmt, localEnv, table);
+            var (ret, ok) = Execute(stmt, environment, table);
             if (ok == LoxResult.Fail)
             {
                 return (LoxValue.Nil, LoxResult.Fail);
@@ -115,7 +120,7 @@ public static class Interpreter
                 return (ret, LoxResult.Return);
             }
         }
-
+        
         //the block ended without a return statement -> return nil
         return (LoxValue.Nil, LoxResult.Ok);
     }
