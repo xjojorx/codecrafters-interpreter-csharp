@@ -70,7 +70,7 @@ public static class Commands
             Environment.Exit(65);
         }
 
-        var (res, lRes) = Interpreter.Evaluate(exp, new LoxEnvironment());
+        var (res, lRes) = Interpreter.Evaluate(exp, new LoxEnvironment(), new());
         if(lRes == LoxResult.Fail)
         {
             Environment.Exit(70);
@@ -89,6 +89,12 @@ public static class Commands
             Console.Error.WriteLine($"Invalid input");
             Environment.Exit(65);
         }
+        
+        // Console.WriteLine("tokens:");
+        // foreach (var token in tokens)
+        // {
+        //     Console.WriteLine(token.ToString());
+        // }
 
         (var exp, ok) = Parser.Parse(CollectionsMarshal.AsSpan(tokens));
         if (!ok)
@@ -96,7 +102,12 @@ public static class Commands
             Environment.Exit(65);
         }
 
-        var exitCode = Interpreter.Interpret(exp);
+        var (table, resOk) = Resolver.Resolve(exp);
+        if(resOk != ResolutionResult.Ok) {
+            Environment.Exit(65);
+        }
+
+        var exitCode = Interpreter.Interpret(exp, table);
         Environment.Exit(exitCode);
     }
 

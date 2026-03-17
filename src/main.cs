@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Xml;
 
 namespace codecrafters.interpreter;
@@ -8,10 +9,8 @@ internal class Program
 {
     private static void Main(string[] args)
     {
-        if (args.Length < 2)
-        {
-        }
-
+        // Console.WriteLine(Unsafe.SizeOf<Token>());
+        // return;
 
         switch(args) {
             case ["tokenize"]:

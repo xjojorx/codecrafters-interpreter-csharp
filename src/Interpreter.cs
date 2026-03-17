@@ -1,17 +1,18 @@
-﻿using System.Runtime.InteropServices.ComTypes;
-
+﻿
 namespace codecrafters.interpreter;
 
 using LoxProgram = List<Stmt>;
+using DistanceTable = Dictionary<Expr, int>;
+using System.Diagnostics;
 
 public static class Interpreter
 {
-    public static int Interpret(LoxProgram program)
+    public static int Interpret(LoxProgram program, DistanceTable table)
     {
         var globalEnv = InitGlobalEnvironment();
         foreach (var stmt in program)
         {
-            var (_, ok) = Execute(stmt, globalEnv);
+            var (_, ok) = Execute(stmt, globalEnv, table);
             if (ok == LoxResult.Fail)
             {
                 return 70;
@@ -21,36 +22,36 @@ public static class Interpreter
         return 0;
     }
 
-    public static (LoxValue, LoxResult) Execute(Stmt stmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) Execute(Stmt stmt, LoxEnvironment environment, DistanceTable table)
     {
         LoxValue ret = LoxValue.Nil;
         LoxResult ok = LoxResult.Ok;
         switch (stmt)
         {
             case Stmt.Print print:
-                (ret, ok) = Evaluate(print.expression, environment);
+                (ret, ok) = Evaluate(print.expression, environment, table);
                 if(ok != LoxResult.Fail) Console.WriteLine(ret);
                 break;
             case Stmt.Var varStmt:
-                (ret, ok) = ExecuteVar(varStmt, environment);
+                (ret, ok) = ExecuteVar(varStmt, environment, table);
                 break;
             case Stmt.Fun fun:
-                (ret, ok) = ExecuteFun(fun, environment);
+                (ret, ok) = ExecuteFun(fun, environment, table);
                 break;
             case Stmt.Block blockStmt:
-                (ret, ok) = ExecuteBlock(blockStmt, environment);
+                (ret, ok) = ExecuteBlock(blockStmt, environment, table);
                 break;
             case Stmt.If ifStmt:
-                (ret, ok) = ExecuteIf(ifStmt, environment);
+                (ret, ok) = ExecuteIf(ifStmt, environment, table);
                 break;
             case Stmt.While whileStmt:
-                (ret, ok) = ExecuteWhile(whileStmt, environment);
+                (ret, ok) = ExecuteWhile(whileStmt, environment, table);
                 break;
             case Stmt.Expression expr:
-                (ret, ok) = Evaluate(expr.expression, environment);
+                (ret, ok) = Evaluate(expr.expression, environment, table);
                 break;
             case Stmt.Return retStmt:
-                (ret, ok) = Evaluate(retStmt.expression, environment);
+                (ret, ok) = Evaluate(retStmt.expression, environment, table);
                 if (ok == LoxResult.Ok) ok = LoxResult.Return;
                 break;
         }
@@ -58,19 +59,19 @@ public static class Interpreter
         return (ret, ok);
     }
 
-    public static (LoxValue, LoxResult) ExecuteVar(Stmt.Var varStmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteVar(Stmt.Var varStmt, LoxEnvironment environment, DistanceTable table)
     {
         var value = LoxValue.Nil;
         if (varStmt.initializer is not null)
         {
-            (value, var ok) = Evaluate(varStmt.initializer, environment);
+            (value, var ok) = Evaluate(varStmt.initializer, environment, table);
             if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         }
         environment.Define(varStmt.name, value);
         return (value, LoxResult.Ok);
     }
 
-    public static (LoxValue, LoxResult) ExecuteFun(Stmt.Fun fun, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteFun(Stmt.Fun fun, LoxEnvironment environment, DistanceTable table)
     {
         
         string funName = fun.name.Lexeme;
@@ -86,7 +87,7 @@ public static class Interpreter
                 }
                 
                 //execute the body with that environment
-                var (funRes, ok) = ExecuteBlock(fun.body, funEnv);
+                var (funRes, ok) = ExecuteBlock(fun.body, funEnv, table);
                 //function block returning can only end the block itself
                 if (ok == LoxResult.Return) ok = LoxResult.Ok;
                 return (funRes, ok);
@@ -98,12 +99,12 @@ public static class Interpreter
 
     }
     
-    public static (LoxValue, LoxResult) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteBlock(Stmt.Block blockSmt, LoxEnvironment environment, DistanceTable table)
     {
         var localEnv = new LoxEnvironment(environment);
         foreach (var stmt in blockSmt.statements)
         {
-            var (ret, ok) = Execute(stmt, localEnv);
+            var (ret, ok) = Execute(stmt, localEnv, table);
             if (ok == LoxResult.Fail)
             {
                 return (LoxValue.Nil, LoxResult.Fail);
@@ -119,18 +120,18 @@ public static class Interpreter
         return (LoxValue.Nil, LoxResult.Ok);
     }
     
-    public static (LoxValue, LoxResult) ExecuteIf(Stmt.If ifSmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteIf(Stmt.If ifSmt, LoxEnvironment environment, DistanceTable table)
     {
-        var (cond, ok) = Evaluate(ifSmt.condition, environment);
+        var (cond, ok) = Evaluate(ifSmt.condition, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         
         if (cond.AsBool())
         {
-            return Execute(ifSmt.then, environment);
+            return Execute(ifSmt.then, environment, table);
         }
         else if (ifSmt.elseBranch is not null)
         {
-            return Execute(ifSmt.elseBranch!, environment);
+            return Execute(ifSmt.elseBranch!, environment, table);
         }
         else
         {
@@ -138,39 +139,45 @@ public static class Interpreter
         }
     }
     
-    public static (LoxValue, LoxResult) ExecuteWhile(Stmt.While whileStmt, LoxEnvironment environment)
+    public static (LoxValue, LoxResult) ExecuteWhile(Stmt.While whileStmt, LoxEnvironment environment, DistanceTable table)
     {
-        var (cond, ok) = Evaluate(whileStmt.condition, environment);
+        var (cond, ok) = Evaluate(whileStmt.condition, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         while (cond.AsBool())
         {
-            (var ret, ok) = Execute(whileStmt.body, environment);
+            (var ret, ok) = Execute(whileStmt.body, environment, table);
             if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
             if (ok == LoxResult.Return) return (ret, LoxResult.Return);
             
-            (cond, ok) = Evaluate(whileStmt.condition, environment);
+            (cond, ok) = Evaluate(whileStmt.condition, environment, table);
             if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         }
 
         return (LoxValue.Nil, LoxResult.Ok);
     }
     
-    public static (LoxValue, LoxResult) Evaluate(Expr expression, LoxEnvironment environment) => expression switch
+    public static (LoxValue, LoxResult) Evaluate(Expr expression, LoxEnvironment environment, DistanceTable table) => expression switch
     {
-        Variable varExp => EvaluateVariableAccess(varExp, environment),
-        Assign assignExp => EvaluateAssign(assignExp, environment),
-        Logical logical => EvaluateLogical(logical, environment),
-        Call call => EvaluateCall(call, environment),
+        Variable varExp => EvaluateVariableAccess(varExp, environment, table),
+        Assign assignExp => EvaluateAssign(assignExp, environment, table),
+        Logical logical => EvaluateLogical(logical, environment, table),
+        Call call => EvaluateCall(call, environment, table),
         
         Literal lit => (LoxValue.FromValue(lit.value), LoxResult.Ok),
-        Grouping { expr: var expr } => Evaluate(expr, environment),
-        Unary un => EvaluateUnary(un.Operator, un.right, environment),
-        Binary bin => EvaluateBinary(bin.left, bin.Operator, bin.right, environment),
+        Grouping { expr: var expr } => Evaluate(expr, environment, table),
+        Unary un => EvaluateUnary(un.Operator, un.right, environment, table),
+        Binary bin => EvaluateBinary(bin.left, bin.Operator, bin.right, environment, table),
         _ => throw new ArgumentOutOfRangeException(nameof(expression), expression, null)
     };
-    private static (LoxValue, LoxResult) EvaluateVariableAccess(Variable expr, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateVariableAccess(Variable expr, LoxEnvironment environment, DistanceTable table)
     {
-        var ok = environment.TryGet(expr.name, out var val);
+        if(!table.TryGetValue(expr, out var dist)){
+            Debug.Assert(false, "This should never happen, since this node should've been visited by the resolver");
+            LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
+            return (LoxValue.Nil, LoxResult.Fail);
+        }
+
+        var ok = environment.TryGet(expr.name, dist, out var val);
         if (!ok)
         {
             LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
@@ -179,18 +186,24 @@ public static class Interpreter
         return (val, LoxResult.Ok);
     }
 
-    private static (LoxValue, LoxResult) EvaluateAssign(Assign expr, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateAssign(Assign expr, LoxEnvironment environment, DistanceTable table)
     {
-        var (val, ok) = Evaluate(expr.value, environment);
+        var (val, ok) = Evaluate(expr.value, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
+
+        if(!table.TryGetValue(expr, out var dist)){
+            Debug.Assert(false, "This node should've been visited by the resolver and assigned a distance");
+            LogError(expr.name.Line, $"Undefined variable '{expr.name.Lexeme}'.");
+            return (LoxValue.Nil, LoxResult.Fail);
+        }
         
-        ok = environment.Assign(expr.name, val);
+        ok = environment.Assign(expr.name, val, dist);
         return (val, ok);
     }
 
-    private static (LoxValue, LoxResult) EvaluateLogical(Logical logical, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateLogical(Logical logical, LoxEnvironment environment, DistanceTable table)
     {
-        var (left, ok) = Evaluate(logical.left, environment);
+        var (left, ok) = Evaluate(logical.left, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         if (left.AsBool())
@@ -207,12 +220,12 @@ public static class Interpreter
                 return (left, LoxResult.Ok);
             }
         }
-        return Evaluate(logical.right, environment);
+        return Evaluate(logical.right, environment, table);
     }
 
-    private static (LoxValue, LoxResult) EvaluateCall(Call call, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateCall(Call call, LoxEnvironment environment, DistanceTable table)
     {
-        var (callee, ok) = Evaluate(call.callee, environment);
+        var (callee, ok) = Evaluate(call.callee, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         if (!callee.IsCallable())
@@ -231,7 +244,7 @@ public static class Interpreter
         List<LoxValue> args = new List<LoxValue>(capacity: call.arguments.Count);
         foreach (var callArg in call.arguments)
         {
-            (var arg, ok) = Evaluate(callArg, environment);
+            (var arg, ok) = Evaluate(callArg, environment, table);
             if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
             args.Add(arg);
         }
@@ -241,9 +254,9 @@ public static class Interpreter
         return (res, ret);
     }
     
-    private static (LoxValue, LoxResult) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateUnary(Token oper, Expr right, LoxEnvironment environment, DistanceTable table)
     {
-        var (val, ok) = Evaluate(right, environment);
+        var (val, ok) = Evaluate(right, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         switch (oper.Type)
@@ -262,12 +275,12 @@ public static class Interpreter
         }
     }
 
-    private static (LoxValue, LoxResult) EvaluateBinary(Expr left, Token oper, Expr right, LoxEnvironment environment)
+    private static (LoxValue, LoxResult) EvaluateBinary(Expr left, Token oper, Expr right, LoxEnvironment environment, DistanceTable table)
     {
-        var (v1, ok) = Evaluate(left, environment);
+        var (v1, ok) = Evaluate(left, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
         
-        (var v2, ok) = Evaluate(right, environment);
+        (var v2, ok) = Evaluate(right, environment, table);
         if (ok == LoxResult.Fail) return (LoxValue.Nil, LoxResult.Fail);
 
         return oper.Type switch
@@ -405,7 +418,7 @@ public static class Interpreter
         Console.Error.WriteLine($"{msg}\n[line {line}]");
     }
 
-    private static LoxEnvironment InitGlobalEnvironment()
+    internal static LoxEnvironment InitGlobalEnvironment()
     {
         LoxEnvironment env = new();
 
@@ -546,12 +559,27 @@ public class LoxEnvironment
         _parent = parent;
     }
 
+    public List<string> ListDefinitions() => _memory.Keys.ToList();
+
+    public void Define(Token name, LoxValue value)
+    {
+        _memory[name.Lexeme] = value;
+    }
     public void Define(string name, LoxValue value)
     {
         _memory[name] = value;
     }
 
-    public bool TryGet(Token token, out LoxValue value)
+    public bool TryGet(Token token, int distance, out LoxValue value) {
+        value = LoxValue.Nil;
+        if(distance < 0 ) return false;
+
+        var env = Ancestor(distance);
+        if(env is null) return false;
+
+        return env.TryGet(token, out value);
+    }
+    private bool TryGet(Token token, out LoxValue value)
     {
         if (token.Type != TokenType.Identifier)
         {
@@ -560,7 +588,7 @@ public class LoxEnvironment
         }
         return TryGet(token.Lexeme, out value!);
     }
-    public bool TryGet(string name, out LoxValue value)
+    private bool TryGet(string name, out LoxValue value)
     {
         if (_memory.TryGetValue(name, out value!))
         {
@@ -575,7 +603,16 @@ public class LoxEnvironment
         return false;
     }
 
-    public LoxResult Assign(Token token, LoxValue value)
+    public LoxResult Assign(Token token, LoxValue value, int distance) {
+        if(distance < 0 ) return LoxResult.Fail;
+
+        var env = Ancestor(distance);
+        if(env is null) return LoxResult.Fail;
+
+        return env.Assign(token, value);
+    }
+
+    private LoxResult Assign(Token token, LoxValue value)
     {
         if (token.Type != TokenType.Identifier)
         {
@@ -583,7 +620,7 @@ public class LoxEnvironment
         }
         return Assign(token.Lexeme, value);
     }
-    public LoxResult Assign(string name, LoxValue value)
+    private LoxResult Assign(string name, LoxValue value)
     {
         if (_memory.ContainsKey(name))
         {
@@ -597,6 +634,20 @@ public class LoxEnvironment
         }
 
         return LoxResult.Fail;
+    }
+
+    private LoxEnvironment? Ancestor(int distance) {
+        if(distance < 0) return null;
+
+        LoxEnvironment env = this;
+        for (int i = 0; i < distance; i++)
+        {
+            if(env._parent is null) {
+                return null;
+            }
+            env = env._parent;
+        }
+        return env;
     }
 }
 

@@ -1,4 +1,6 @@
-﻿namespace codecrafters.interpreter;
+﻿using System.Runtime.InteropServices;
+
+namespace codecrafters.interpreter;
 
 public struct Token
 {
@@ -6,7 +8,12 @@ public struct Token
     public string Lexeme { get; set; }
     public object? Literal { get; set; }
     public int Line { get; set; }
+    // WARNING: this is the stupidest thing... I need Expr to differ when their token is equivalent and on the same line, or the table from the resolver will match both initializer and increment as the same "assign" expression due to value-based equality
+    // this is extremely ugly but I want to focus on continuing with the interpreter instead of fighting the runtime
+    // Another solution was changing to a class instead of a struct, which would be ok even if the tokens stop being densely packed. This version is so bad that I may actually come and fix it later
+    private long Id { get; set; } = Random.Shared.NextInt64();
 
+    public Token() { }
     public Token(TokenType type, string lexeme, int line, object? literal = null)
     {
         Type = type;

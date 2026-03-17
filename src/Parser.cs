@@ -1,6 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Net.Security;
-using System.Security.AccessControl;
 using System.Text;
 
 namespace codecrafters.interpreter;
@@ -83,7 +81,7 @@ public static class Parser
             LogError(identToken.Line, "Expect variable name.");
             return (new Stmt.Expression(Literal.Nil), -1, false);
         }
-        string name = (string)identToken.Literal!;
+        Token name = identToken;
         Expr? initializer = null;
         int next = idx + 2;
         
@@ -193,7 +191,7 @@ public static class Parser
             LogError(tokens[next].Line, "Expect ';' after return value.");
         }
 
-        return (new Stmt.Return(val), next+1, ok);
+        return (new Stmt.Return(keyword, val), next+1, ok);
     }
 
     private static (Stmt.Block, int, bool) ParseBlock(ReadOnlySpan<Token> tokens, int idx)
@@ -669,7 +667,7 @@ public abstract record Stmt
     public record Expression(Expr expression) : Stmt;
     public record Print(Expr expression) : Stmt;
 
-    public record Var(String name, Expr? initializer): Stmt;
+    public record Var(Token name, Expr? initializer): Stmt;
     public record Fun(Token name, List<Token> args, Block body): Stmt;
 
     public record Block(List<Stmt> statements) : Stmt;
@@ -677,5 +675,5 @@ public abstract record Stmt
     public record If(Expr condition, Stmt then, Stmt? elseBranch) : Stmt;
 
     public record While(Expr condition, Stmt body) : Stmt;
-    public record Return(Expr expression): Stmt;
+    public record Return(Token keyword, Expr expression): Stmt;
 }

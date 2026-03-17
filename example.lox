@@ -1,4 +1,6 @@
-﻿fun f8(a, b, c, d, e, f, g, h) {
-  print a - b + c * d + e - f + g - h;
-}
-f8(43, 43, 43, 43, 43, 43, 43, 43);
+﻿var baz = "after";
+var baz = "before";
+// Using a previously declared variable's value to
+// initialize a new variable should work
+var baz = baz;
+print baz;
